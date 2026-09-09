@@ -7,6 +7,9 @@ class ImageResizeTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, **kwargs)
 
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(7, weight=1)
+
         self.NEW_WIDTH = 598
         self.NEW_HEIGHT = 598
         self.SRGB_PROFILE = ImageCms.createProfile("sRGB")

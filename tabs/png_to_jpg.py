@@ -7,6 +7,9 @@ class PngToJpgTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, **kwargs)
 
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(7, weight=1)
+
         # Tiêu đề Tool
         self.title_label = ctk.CTkLabel(self, text="Công cụ chuyển đổi PNG sang JPG", font=("Segoe UI", 20, "bold"))
         self.title_label.grid(row=0, column=0, columnspan=3, padx=20, pady=(20, 30), sticky="w")
