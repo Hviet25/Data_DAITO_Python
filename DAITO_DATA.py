@@ -8,7 +8,7 @@ from tabs.image_resize import ImageResizeTab
 from tabs.idaten_tool import IdatenTab
 from tabs.count_and_missing_image import CountMissingImageTab
 from tabs.copy_image import StringAndCopyTab
-
+from tabs.rakuten_url import RakutenTab
 
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
@@ -122,13 +122,13 @@ class App(ctk.CTk):
 
         ctk.CTkLabel(
             self.logo_frame,
-            text="DATA",
+            text="TOOLS",
             font=("Segoe UI", 24, "bold")
         ).pack(anchor="w")
 
         ctk.CTkLabel(
             self.logo_frame,
-            text="DAITO TOOLBOX",
+            text="DATA TEAM",
             font=("Segoe UI", 11),
             text_color=("gray40", "gray60")
         ).pack(anchor="w")
@@ -254,6 +254,7 @@ class App(ctk.CTk):
             "2.  欠品・販売",
             1
         )
+        self.create_task_tool_button("rakuten", "3.  Rakuten URL", 2)
 
         self.general_tools_frame.grid_remove()
         self.task_tools_frame.grid_remove()
@@ -276,7 +277,7 @@ class App(ctk.CTk):
 
         self.version_label = ctk.CTkLabel(
             self.bottom_frame,
-            text="DATA DAITO  •  v1.0",
+            text="DATA DAITO • v1.0 by Tyler",
             font=("Segoe UI", 10),
             text_color=("gray50", "gray60")
         )
@@ -409,37 +410,37 @@ class App(ctk.CTk):
             sticky="nsew"
         )
 
-        ctk.CTkLabel(
-            file_card,
-            text="📁  FILE CÁ NHÂN",
-            font=("Segoe UI", 15, "bold")
-        ).pack(
-            anchor="w",
-            padx=20,
-            pady=(18, 5)
-        )
+        # ctk.CTkLabel(
+        #     file_card,
+        #     text="📁  FILE CÁ NHÂN",
+        #     font=("Segoe UI", 15, "bold")
+        # ).pack(
+        #     anchor="w",
+        #     padx=20,
+        #     pady=(18, 5)
+        # )
 
-        ctk.CTkLabel(
-            file_card,
-            text="Nơi lưu các file Excel, CSV,\ntài liệu và dữ liệu thường sử dụng.",
-            justify="left",
-            text_color=("gray45", "gray65")
-        ).pack(
-            anchor="w",
-            padx=20,
-            pady=5
-        )
+        # ctk.CTkLabel(
+        #     file_card,
+        #     text="Nơi lưu các file Excel, CSV,\ntài liệu và dữ liệu thường sử dụng.",
+        #     justify="left",
+        #     text_color=("gray45", "gray65")
+        # ).pack(
+        #     anchor="w",
+        #     padx=20,
+        #     pady=5
+        # )
 
-        ctk.CTkButton(
-            file_card,
-            text="Mở thư mục",
-            width=120,
-            command=self.open_document_folder
-        ).pack(
-            anchor="w",
-            padx=20,
-            pady=(10, 18)
-        )
+        # ctk.CTkButton(
+        #     file_card,
+        #     text="Mở thư mục",
+        #     width=120,
+        #     command=self.open_document_folder
+        # ).pack(
+        #     anchor="w",
+        #     padx=20,
+        #     pady=(10, 18)
+        # )
 
         note_card = ctk.CTkFrame(
             cards,
@@ -485,38 +486,38 @@ class App(ctk.CTk):
             pady=(10, 18)
         )
 
-        info_frame = ctk.CTkFrame(
-            self.document_page,
-            corner_radius=12,
-            fg_color=("#F8F9FA", "#202328")
-        )
-        info_frame.grid(
-            row=2,
-            column=0,
-            padx=30,
-            pady=(5, 20),
-            sticky="nsew"
-        )
+        # info_frame = ctk.CTkFrame(
+        #     self.document_page,
+        #     corner_radius=12,
+        #     fg_color=("#F8F9FA", "#202328")
+        # )
+        # info_frame.grid(
+        #     row=2,
+        #     column=0,
+        #     padx=30,
+        #     pady=(5, 20),
+        #     sticky="nsew"
+        # )
 
-        ctk.CTkLabel(
-            info_frame,
-            text="Document Center",
-            font=("Segoe UI", 15, "bold")
-        ).pack(
-            anchor="w",
-            padx=20,
-            pady=(20, 5)
-        )
+        # ctk.CTkLabel(
+        #     info_frame,
+        #     text="Document Center",
+        #     font=("Segoe UI", 15, "bold")
+        # ).pack(
+        #     anchor="w",
+        #     padx=20,
+        #     pady=(20, 5)
+        # )
 
-        ctk.CTkLabel(
-            info_frame,
-            text="Khu vực này dành cho các file cá nhân và ghi chú thường sử dụng.",
-            text_color=("gray45", "gray60")
-        ).pack(
-            anchor="w",
-            padx=20,
-            pady=(0, 15)
-        )
+        # ctk.CTkLabel(
+        #     info_frame,
+        #     text="Khu vực này dành cho các file cá nhân và ghi chú thường sử dụng.",
+        #     text_color=("gray45", "gray60")
+        # ).pack(
+        #     anchor="w",
+        #     padx=20,
+        #     pady=(0, 15)
+        # )
 
     def create_general_tools(self):
         self.general_page.grid_columnconfigure(
@@ -601,6 +602,7 @@ class App(ctk.CTk):
         self.task_tools["keppin_hanbai"] = KeppinHanbaiTab(
             master=self.task_container
         )
+        self.task_tools["rakuten"] = RakutenTab(master=self.task_container)
 
         for tool in self.task_tools.values():
             tool.grid(
