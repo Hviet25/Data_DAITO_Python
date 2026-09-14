@@ -189,12 +189,24 @@ class IdatenTab(ctk.CTkFrame):
             options.add_argument("--window-size=1920,1080")
 
             def resource_path(relative_path):
-                base_path = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+                if getattr(sys, "frozen", False):
+                    base_path = sys._MEIPASS
+                else:
+                    base_path = os.path.dirname(
+                        os.path.dirname(os.path.abspath(__file__))
+                    )
                 return os.path.join(base_path, relative_path)
 
             driver_path = resource_path(os.path.join("driver", "chromedriver.exe"))
+
+            print("Driver path:", driver_path)
+            print("Driver exists:", os.path.exists(driver_path))
+
+            if not os.path.exists(driver_path):
+                raise FileNotFoundError(f"Không tìm thấy ChromeDriver: {driver_path}")
+
             service = Service(driver_path)
-            driver = webdriver.Chrome(service=service, options=options)
+            self.driver = webdriver.Chrome(service=service, options=options)
 
             self.after(0, lambda: self.log("Đang mở URL đăng nhập Idaten..."))
             self.driver.get("https://www.idaten.ne.jp/portal/pub/prod/EOCCXX001_list.html/?UnifyId=1&UIUserId=418340106")
