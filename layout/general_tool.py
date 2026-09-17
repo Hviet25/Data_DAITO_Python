@@ -5,7 +5,7 @@ from tabs.count_and_missing_image import CountMissingImageTab
 from tabs.copy_image import StringAndCopyTab
 
 def create_general_tool_button(app, name, text, row):
-        button = ctk.CTkButton( app.general_tools_frame, text=text, anchor="w", height=34, corner_radius=7, fg_color="transparent", hover_color=("#E8ECF1", "#282C31"), text_color=("gray25", "gray80"), font=("Segoe UI", 12), command=lambda n=name: app.show_general_tool(n))
+        button = ctk.CTkButton(app.general_tools_frame, text=text, anchor="w", height=34, corner_radius=7, fg_color="transparent", hover_color=("#E8ECF1", "#282C31"), text_color=("gray25", "gray80"), font=("Segoe UI", 12), command=lambda n=name: app.show_general_tool(n))
         button.grid(row=row, column=0, padx=0, pady=2, sticky="ew" )
         app.general_tool_buttons[name] = button
 

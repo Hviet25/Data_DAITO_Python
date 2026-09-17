@@ -1,4 +1,4 @@
-from tabs.macaron_tool import MacaronTab
+from tabs.macaron_register import MacaronRegister
 import customtkinter as ctk
 
 def create_macaron_tool_button(app, name, text, row):
@@ -15,7 +15,7 @@ def create_macaron_tools(app):
         app.macaron_container.grid_rowconfigure(0, weight=1)
         app.macaron_container.grid_columnconfigure(0, weight=1)
 
-        app.macaron_tools["register"] = MacaronTab(master=app.macaron_container)
+        app.macaron_tools["register"] = MacaronRegister(master=app.macaron_container)
 
         for tool in app.macaron_tools.values():
             tool.grid(row=0, column=0, sticky="nsew")

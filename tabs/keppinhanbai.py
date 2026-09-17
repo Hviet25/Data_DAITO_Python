@@ -133,7 +133,7 @@ class KeppinHanbaiTab(ctk.CTkFrame):
     def browse_jp(self):
         path = filedialog.askopenfilename(
             title="Chọn file JP", 
-            filetypes=[("CSV files", "*.csv"), ("Excel files", "*.xlsx *.xls"), ("All files", "*.*")]
+            filetypes=[("All files", "*.*"), ("CSV files", "*.csv"), ("Excel files", "*.xlsx *.xls")]
         )
         if path:
             self.entry_jp.delete(0, "end")
@@ -143,7 +143,7 @@ class KeppinHanbaiTab(ctk.CTkFrame):
     def browse_edi(self):
         path = filedialog.askopenfilename(
             title="Chọn file EDI", 
-            filetypes=[("CSV files", "*.csv"), ("Excel files", "*.xlsx *.xls"), ("All files", "*.*")]
+            filetypes=[("All files", "*.*"), ("CSV files", "*.csv"), ("Excel files", "*.xlsx *.xls")]
         )
         if path:
             self.entry_edi.delete(0, "end")
@@ -281,6 +281,40 @@ class KeppinHanbaiTab(ctk.CTkFrame):
         edi_jan_col = edi_headers_clean["JANコード"]
         status_col = edi_headers_clean["ステータス"]
         date_col = edi_headers_clean["期日指定"]
+
+        same_status_rows = []
+
+        for row in edi_rows:
+            edi_jan = self.normalize_jan(row.get(edi_jan_col, ""))
+            edi_status = str(row.get(status_col, "")).strip()
+
+            if edi_jan in target_jans and edi_status == target_status:
+                same_status_rows.append(edi_jan)
+
+        if same_status_rows:
+            same_status_jans = list(dict.fromkeys(same_status_rows))
+
+            messagebox.showwarning(
+                "Không thể xử lý",
+                f"Đã chọn xử lý: {process_type}\n\n"
+                f"File EDI đã có {len(same_status_jans)} JAN "
+                f"đang ở trạng thái 「{target_status}」.\n\n"
+                f"Vui lòng chọn lại loại xử lý."
+            )
+
+            self.log(
+                f"KHÔNG XỬ LÝ: Có {len(same_status_jans)} JAN "
+                f"đã có ステータス = {target_status}."
+            )
+
+            for jan in same_status_jans[:20]:
+                self.log(f"  - {jan}")
+
+            if len(same_status_jans) > 20:
+                self.log(f"  ... và còn {len(same_status_jans) - 20} JAN khác.")
+
+            return
+
         matched_rows = []
         matched_count = 0
         

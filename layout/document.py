@@ -9,9 +9,9 @@ DATA_FILE = os.path.join(os.path.expanduser("~"), "DATA_DAITO", "bookmarks.json"
 
 # Dữ liệu mẫu ban đầu nếu file chưa tồn tại
 DEFAULT_BOOKMARKS = [
-    {"title": "Notion Workspace", "category": "Workspace", "url": "https://notion.so", "desc": "Quản lý công việc & Project", "color": "#6366F1"},
-    {"title": "Google Drive Data", "category": "Storage", "url": "https://drive.google.com", "desc": "Kho lưu trữ tài liệu chung", "color": "#06B6D4"},
-    {"title": "Internal Guidelines", "category": "Quy trình", "url": "https://github.com", "desc": "Sổ tay quy trình & chuẩn xử lý", "color": "#10B981"}
+    {"title": "Task List", "category": "Workspace", "url": "https://app.notion.com/p/Dashboard-3d532f7370d480c79d11df2da34d3079", "desc": "Task", "color": "#6366F1"},
+    {"title": "Personal Drive", "category": "Storage", "url": "https://drive.google.com", "desc": "Drive", "color": "#06B6D4"},
+    {"title": "BN_VN_運営マニュアル", "category": "Quy trình", "url": "https://drive.google.com/drive/folders/1f7T8IAN57gFV68ruCNFksQYUy9oZ92Ru", "desc": "Guide", "color": "#10B981"}
 ]
 
 def load_bookmarks():
@@ -35,14 +35,14 @@ def create_document_page(app):
     header.grid(row=0, column=0, padx=30, pady=(25, 10), sticky="ew")
 
     ctk.CTkLabel(header, text="DOCUMENT & DASHBOARD", font=("Segoe UI", 24, "bold")).pack(anchor="w")
-    ctk.CTkLabel(header, text="Trung tâm truy cập nhanh tài nguyên, Notion và ghi chú công việc", font=("Segoe UI", 12), text_color=("gray50", "gray60")).pack(anchor="w", pady=(2, 0))
+    ctk.CTkLabel(header, text="TASK/DRIVE/GUIDE", font=("Segoe UI", 12), text_color=("gray50", "gray60")).pack(anchor="w", pady=(2, 0))
 
     # Top Action Bar: Filter & Ghi chú
     top_bar = ctk.CTkFrame(app.document_page, fg_color="transparent")
     top_bar.grid(row=1, column=0, padx=30, pady=(10, 15), sticky="ew")
     top_bar.grid_columnconfigure(0, weight=1)
 
-    ctk.CTkButton(top_bar, text="📝  Mở Ghi Chú Cục Bộ", fg_color=("#2563EB", "#1D4ED8"), hover_color=("#1D4ED8", "#1E40AF"), font=("Segoe UI", 12, "bold"), height=36, command=lambda: show_notes(app)).pack(side="right")
+    ctk.CTkButton(top_bar, text="📝  Mở Ghi Chú", fg_color=("#2563EB", "#1D4ED8"), hover_color=("#1D4ED8", "#1E40AF"), font=("Segoe UI", 12, "bold"), height=36, command=lambda: show_notes(app)).pack(side="right")
 
     # Bookmarks Scrollable Area (Grid Layout)
     scroll_frame = ctk.CTkScrollableFrame(app.document_page, fg_color="transparent")

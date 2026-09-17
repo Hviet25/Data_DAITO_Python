@@ -1,7 +1,7 @@
 import os
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
-from tabs.macaron_tool import MacaronTab
+from tabs.macaron_register import *
 from layout.main_layout import *
 from layout.sidebar import create_sidebar
 from layout.general_tool import *
@@ -99,11 +99,14 @@ class App(ctk.CTk):
             return
         self.current_macaron_tool = tool_name
         hide_macaron_tools(self)
+        tool = self.macaron_tools[tool_name]
         self.macaron_tools[tool_name].grid(row=0, column=0, sticky="nsew")
         if self.current_page != "macaron":
             self.show_page("macaron")
             return
         set_active_macaron_tool(self, tool_name)
+        if tool_name == "register":
+            tool.open_colab()
 
     def toggle_general_tools(self):
         if self.general_tools_open:

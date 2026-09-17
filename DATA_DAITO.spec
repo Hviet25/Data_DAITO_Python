@@ -4,7 +4,7 @@
 a = Analysis(
     ['DAITO_DATA.py'],
     pathex=[],
-    binaries=[],
+    binaries=[('driver/chromedriver.exe', 'driver')],
     datas=[],
     hiddenimports=[],
     hookspath=[],

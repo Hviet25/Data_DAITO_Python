@@ -9,7 +9,7 @@ def create_sidebar(app):
         ctk.CTkLabel(app.logo_frame, text="TOOLS", font=("Segoe UI", 24, "bold") ).pack(anchor="w")
         ctk.CTkLabel(app.logo_frame, text="DATA TEAM", font=("Segoe UI", 11), text_color=("gray40", "gray60") ).pack(anchor="w")
 
-        app.btn_document = ctk.CTkButton(app.sidebar, text="▣  DOCUMENT", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=lambda: app.show_page("document"))
+        app.btn_document = ctk.CTkButton(app.sidebar, text="▣  DASHBOARD", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=lambda: app.show_page("document"))
         app.btn_document.grid(row=1, column=0, padx=12, pady=3, sticky="ew" )
 
         app.btn_general = ctk.CTkButton(app.sidebar, text="⚙  GENERAL TOOLS", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_general_tools)
@@ -24,7 +24,7 @@ def create_sidebar(app):
         app.task_tools_frame.grid(row=5, column=0, padx=22, sticky="ew" )
         app.task_tools_frame.grid_columnconfigure(0, weight=1 )
 
-        app.btn_macaron = ctk.CTkButton(app.sidebar, text="▣  MACARON TOOLS", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_macaron_tools)
+        app.btn_macaron = ctk.CTkButton(app.sidebar, text="◆  MACARON TOOLS", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_macaron_tools)
         app.btn_macaron.grid(row=6, column=0, padx=12, pady=3, sticky="ew")
         app.macaron_tools_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent")
         app.macaron_tools_frame.grid(row=7, column=0, padx=22, sticky="ew")
