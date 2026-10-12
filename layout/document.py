@@ -4,13 +4,10 @@ import json
 import webbrowser
 from tkinter import messagebox
 
-# File lưu trữ danh sách link
 DATA_FILE = os.path.join(os.path.expanduser("~"), "DATA_DAITO", "bookmarks.json")
 
-# Dữ liệu mẫu ban đầu nếu file chưa tồn tại
 DEFAULT_BOOKMARKS = [
-    {"title": "Task List", "category": "Workspace", "url": "https://app.notion.com/p/Dashboard-3d532f7370d480c79d11df2da34d3079", "desc": "Task", "color": "#6366F1"},
-    {"title": "Personal Drive", "category": "Storage", "url": "https://drive.google.com", "desc": "Drive", "color": "#06B6D4"},
+    {"title": "Task List", "category": "Workspace", "url": "https://docs.google.com/spreadsheets/d/1UxZGoItURHGm-40k2Ku30d_md7rK0BLgfHNn8XVPTvI/edit?gid=1051855473#gid=1051855473", "desc": "Task", "color": "#6366F1"},
     {"title": "BN_VN_運営マニュアル", "category": "Quy trình", "url": "https://drive.google.com/drive/folders/1f7T8IAN57gFV68ruCNFksQYUy9oZ92Ru", "desc": "Guide", "color": "#10B981"}
 ]
 
@@ -30,21 +27,18 @@ def create_document_page(app):
     app.document_page.grid_columnconfigure(0, weight=1)
     app.document_page.grid_rowconfigure(2, weight=1)
 
-    # Header Section
     header = ctk.CTkFrame(app.document_page, fg_color="transparent")
     header.grid(row=0, column=0, padx=30, pady=(25, 10), sticky="ew")
 
     ctk.CTkLabel(header, text="DOCUMENT & DASHBOARD", font=("Segoe UI", 24, "bold")).pack(anchor="w")
-    ctk.CTkLabel(header, text="TASK/DRIVE/GUIDE", font=("Segoe UI", 12), text_color=("gray50", "gray60")).pack(anchor="w", pady=(2, 0))
+    ctk.CTkLabel(header, text="TASK/GUIDE", font=("Segoe UI", 12), text_color=("gray50", "gray60")).pack(anchor="w", pady=(2, 0))
 
-    # Top Action Bar: Filter & Ghi chú
     top_bar = ctk.CTkFrame(app.document_page, fg_color="transparent")
     top_bar.grid(row=1, column=0, padx=30, pady=(10, 15), sticky="ew")
     top_bar.grid_columnconfigure(0, weight=1)
 
     ctk.CTkButton(top_bar, text="📝  Mở Ghi Chú", fg_color=("#2563EB", "#1D4ED8"), hover_color=("#1D4ED8", "#1E40AF"), font=("Segoe UI", 12, "bold"), height=36, command=lambda: show_notes(app)).pack(side="right")
 
-    # Bookmarks Scrollable Area (Grid Layout)
     scroll_frame = ctk.CTkScrollableFrame(app.document_page, fg_color="transparent")
     scroll_frame.grid(row=2, column=0, padx=30, pady=(0, 20), sticky="nsew")
     scroll_frame.grid_columnconfigure((0, 1, 2), weight=1, uniform="card")
@@ -54,20 +48,12 @@ def create_document_page(app):
     for index, item in enumerate(bookmarks):
         row = index // 3
         col = index % 3
-
-        # Card Frame
         card = ctk.CTkFrame(scroll_frame, corner_radius=14, fg_color=("#F1F5F9", "#1E293B"), border_width=1, border_color=("#E2E8F0", "#334155"))
         card.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
-
-        # Accent Bar (Đường màu công nghệ phía trên)
         accent = ctk.CTkFrame(card, height=4, corner_radius=2, fg_color=item.get("color", "#3B82F6"))
         accent.pack(fill="x", padx=12, pady=(12, 5))
-
-        # Card Content
         ctk.CTkLabel(card, text=item["title"], font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=15, pady=(5, 2))
         ctk.CTkLabel(card, text=item["desc"], font=("Segoe UI", 11), text_color=("gray40", "gray50"), justify="left", wraplength=200).pack(anchor="w", padx=15, pady=(0, 10))
-
-        # Open Link Button
         btn_open = ctk.CTkButton(
             card, 
             text="Truy cập  ↗", 

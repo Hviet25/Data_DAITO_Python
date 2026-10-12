@@ -24,6 +24,7 @@ class StringAndCopyTab(ctk.CTkFrame):
         self.right_card.grid(row=0, column=1, padx=(10, 20), pady=20, sticky="nsew")
         self.right_card.grid_columnconfigure(0, weight=1)
         self.create_copy_image_ui()
+        self.generated_names = []
 
     def create_sort_join_ui(self):
         header_frame = ctk.CTkFrame(self.left_card, fg_color="transparent")
@@ -93,6 +94,12 @@ class StringAndCopyTab(ctk.CTkFrame):
         self.output_text.delete("1.0", "end")
         self.output_text.insert("end", result)
 
+        self.generated_names = new_lines
+        self.preview_text.configure(state="normal")
+        self.preview_text.delete("1.0", "end")
+        self.preview_text.insert("end", result)
+        self.preview_text.configure(state="disabled")
+
     def create_copy_image_ui(self):
         header_frame = ctk.CTkFrame(self.right_card, fg_color="transparent")
         header_frame.grid(row=0, column=0, sticky="ew", padx=20, pady=(20, 10))
@@ -118,33 +125,12 @@ class StringAndCopyTab(ctk.CTkFrame):
         self.dest_entry.grid(row=0, column=0, sticky="ew", padx=(0, 10))
         ctk.CTkButton(dest_frame, text="Duyệt...", width=90, height=36, corner_radius=8, command=self.browse_destination).grid(row=0, column=1)
 
-        ctk.CTkLabel(self.right_card, text="Nguồn tên file:", font=ctk.CTkFont(weight="bold")).grid(row=5, column=0, padx=20, pady=(15, 5), sticky="w")
-        self.copy_method = ctk.CTkComboBox(
-            self.right_card, 
-            values=["Nhập tay", "Dùng file TXT"], 
-            height=36, 
-            corner_radius=8,
-            command=self.on_copy_method_change
-        )
-        self.copy_method.set("Nhập tay")
-        self.copy_method.grid(row=6, column=0, padx=20, sticky="ew")
+        ctk.CTkLabel(self.right_card, text="Danh sách tên file sẽ nhân bản:", font=ctk.CTkFont(weight="bold")).grid(row=5, column=0, padx=20, pady=(15, 5), sticky="w")
+        self.preview_text = ctk.CTkTextbox(self.right_card, corner_radius=8, border_width=1, border_color="gray30", fg_color=("gray90", "gray16"))
+        self.preview_text.grid(row=6, column=0, padx=20, pady=(0, 15), sticky="nsew")
+        self.preview_text.configure(state="disabled")
 
-        self.dynamic_frame = ctk.CTkFrame(self.right_card, fg_color="transparent")
-        self.dynamic_frame.grid(row=7, column=0, padx=20, pady=15, sticky="nsew")
-        self.dynamic_frame.grid_columnconfigure(0, weight=1)
-        self.dynamic_frame.grid_rowconfigure(1, weight=1)
-        self.right_card.grid_rowconfigure(7, weight=1)
-
-        self.manual_label = ctk.CTkLabel(self.dynamic_frame, text="Tên file mới (cách nhau bởi dấu phẩy hoặc xuống dòng):", text_color="gray60", font=ctk.CTkFont(size=12))
-        self.manual_entry = ctk.CTkTextbox(self.dynamic_frame, corner_radius=8, border_width=1, border_color="gray30")
-
-        self.txt_frame = ctk.CTkFrame(self.dynamic_frame, fg_color="transparent")
-        self.txt_frame.grid_columnconfigure(0, weight=1)
-        self.txt_entry = ctk.CTkEntry(self.txt_frame, placeholder_text="Đường dẫn file TXT...", height=36, corner_radius=8)
-        self.btn_txt = ctk.CTkButton(self.txt_frame, text="Chọn TXT", width=90, height=36, corner_radius=8, command=self.browse_txt)
-
-        self.on_copy_method_change("Nhập tay")
-
+        self.right_card.grid_rowconfigure(6, weight=1)
         self.copy_button = ctk.CTkButton(
             self.right_card, 
             text="Tiến hành nhân bản", 
@@ -172,27 +158,6 @@ class StringAndCopyTab(ctk.CTkFrame):
             self.dest_entry.delete(0, "end")
             self.dest_entry.insert(0, path)
 
-    def browse_txt(self):
-        path = filedialog.askopenfilename(
-            title="Chọn file TXT",
-            filetypes=[("Text files", "*.txt")]
-        )
-        if path:
-            self.txt_entry.delete(0, "end")
-            self.txt_entry.insert(0, path)
-
-    def on_copy_method_change(self, choice):
-        for widget in self.dynamic_frame.winfo_children():
-            widget.grid_forget()
-
-        if choice == "Nhập tay":
-            self.manual_label.grid(row=0, column=0, sticky="w", pady=(0, 5))
-            self.manual_entry.grid(row=1, column=0, sticky="nsew")
-        else:
-            self.txt_frame.grid(row=0, column=0, sticky="ew")
-            self.txt_entry.grid(row=0, column=0, sticky="ew", padx=(0, 10))
-            self.btn_txt.grid(row=0, column=1)
-
     def ensure_jpg(self, name):
         name = name.strip()
         if not os.path.splitext(name)[1]:
@@ -200,9 +165,13 @@ class StringAndCopyTab(ctk.CTkFrame):
         return name
 
     def start_copy_thread(self):
-        threading.Thread(target=self.copy_images, daemon=True).start()
+        if not self.generated_names:
+            messagebox.showwarning("Cảnh báo", "Chưa có danh sách tên. Hãy bấm 'Sắp xếp & Nối chuỗi' trước.")
+            return
+        names = list(self.generated_names)
+        threading.Thread(target=self.copy_images, args=(names,), daemon=True).start()
 
-    def copy_images(self):
+    def copy_images(self, names):
         source = self.source_entry.get().strip()
         dest_folder = self.dest_entry.get().strip()
 
@@ -214,38 +183,14 @@ class StringAndCopyTab(ctk.CTkFrame):
             messagebox.showerror("Lỗi", "Vui lòng chọn thư mục đích hợp lệ.")
             return
 
-        method = self.copy_method.get()
-        new_names = []
-
-        if method == "Nhập tay":
-            raw = self.manual_entry.get("1.0", "end").strip()
-            if not raw:
-                messagebox.showerror("Lỗi", "Vui lòng nhập danh sách tên ảnh.")
-                return
-
-            raw = raw.replace("\n", ",")
-            names = [x.strip() for x in raw.split(",") if x.strip()]
-            new_names = [self.ensure_jpg(name) for name in names]
-
-        elif method == "Dùng file TXT":
-            txt_path = self.txt_entry.get().strip()
-            if not txt_path or not os.path.isfile(txt_path):
-                messagebox.showerror("Lỗi", "Vui lòng chọn file TXT hợp lệ.")
-                return
-
-            with open(txt_path, "r", encoding="utf-8") as f:
-                new_names = [self.ensure_jpg(line.strip()) for line in f if line.strip()]
-
-        else:
-            messagebox.showerror("Lỗi", "Phương thức nhập không hợp lệ.")
-            return
+        new_names = [self.ensure_jpg(n) for n in names if n.strip()]
 
         if not new_names:
             messagebox.showwarning("Cảnh báo", "Không tìm thấy tên file nào để nhân bản.")
             return
 
         self.copy_button.configure(state="disabled", text="Đang xử lý...")
-        
+
         success_count = 0
         failed_count = 0
 

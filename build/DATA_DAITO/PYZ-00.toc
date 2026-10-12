@@ -1,4 +1,4 @@
-('D:\\Data_DAITO\\build\\DATA_DAITO\\PYZ-00.pyz',
+('D:\\Data_DAITO\\build\\Data_DAITO\\PYZ-00.pyz',
  [('IPython',
    'D:\\Data_DAITO\\myenv\\Lib\\site-packages\\IPython\\__init__.py',
    'PYMODULE'),
