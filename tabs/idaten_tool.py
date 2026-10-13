@@ -208,8 +208,11 @@ class IdatenTab(ctk.CTkFrame):
             service = Service(driver_path)
             self.driver = webdriver.Chrome(service=service, options=options)
 
+            # self.after(0, lambda: self.log("Đang mở URL đăng nhập Idaten..."))
+            # self.driver.get("https://www.idaten.ne.jp/portal/pub/prod/EOCCXX001_list.html/?UnifyId=1&UIUserId=418340106")
+
             self.after(0, lambda: self.log("Đang mở URL đăng nhập Idaten..."))
-            self.driver.get("https://www.idaten.ne.jp/portal/pub/prod/EOCCXX001_list.html/?UnifyId=1&UIUserId=418340106")
+            self.driver.get("https://www.idaten.ne.jp/portal/EOCCAK001_login.html?UnifyId=1")
 
             self.after(0, lambda: self.log("Đang nhập ID..."))
             WebDriverWait(self.driver, 20).until(EC.presence_of_element_located((By.NAME, "userName"))).send_keys(user_id)
@@ -481,6 +484,7 @@ class IdatenTab(ctk.CTkFrame):
         try:
             df = pd.read_excel(excel_path)
             df["spec"] = None
+            df["price"] = None
             total = len(df)
             for index, row in df.iterrows():
                 jan = str(row["jan"]).strip()
@@ -500,7 +504,48 @@ class IdatenTab(ctk.CTkFrame):
                     self.after(0, lambda err=e: self.log_comment(f"Lỗi khi mở URL: {err}"))
                     df.at[index, "spec"] = None
                     continue
+                try:
+                    price_element = WebDriverWait(self.driver, 3).until(
+                        EC.presence_of_element_located((
+                            By.XPATH,
+                            "//div[contains(@class, 'explanationSec01')]"
+                            "//tr[.//th[contains(normalize-space(.), '仕切価格')]]/td[1]"
+                        ))
+                    )
 
+                    price_text = (
+                        price_element.get_attribute("textContent") or ""
+                    ).strip()
+
+                    match = re.search(r"\d[\d,]*", price_text)
+
+                    if match:
+                        price = int(match.group(0).replace(",", ""))
+                        df.at[index, "price"] = price
+
+                        self.after(
+                            0,
+                            lambda p=price: self.log_comment(
+                                f"仕切価格(税抜): {p:,}"
+                            )
+                        )
+                    else:
+                        df.at[index, "price"] = None
+                        self.after(
+                            0,
+                            lambda: self.log_comment(
+                                "Không tìm thấy giá 仕切価格(税抜)"
+                            )
+                        )
+
+                except Exception as e:
+                    df.at[index, "price"] = None
+                    self.after(
+                        0,
+                        lambda err=e: self.log_comment(
+                            f"Lỗi khi xử lý giá: {err}"
+                        )
+                    )
                 spec_list = []
                 try:
                     spec_tables = self.driver.find_elements(By.XPATH, "//h3[contains(., 'スペック情報')]/following-sibling::div[contains(@class, 'divTableSpec01')][1]")
