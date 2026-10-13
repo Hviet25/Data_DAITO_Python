@@ -342,7 +342,7 @@ class IdatenTab(ctk.CTkFrame):
                     if u and u not in image_urls:
                         image_urls.append(u)
                 self.after(0, lambda count=len(image_urls): self.log(f"Tìm thấy {count} ảnh"))
-                
+
                 for i, image_url in enumerate(image_urls):
                     try:
                         if "noimage.jpg" in image_url.lower():
@@ -497,73 +497,80 @@ class IdatenTab(ctk.CTkFrame):
                     self.after(0, lambda err=e: self.log_comment(f"Lỗi khi mở URL: {err}"))
                     df.at[index, "spec"] = None
                     continue
+
+                JS_PRICE = """
+                    const xp = "//div[contains(@class,'explanationSec01')]"
+                             + "//tr[.//th[contains(normalize-space(.), '仕切価格')]]/td[1]";
+                    const el = document.evaluate(
+                        xp, document, null,
+                        XPathResult.FIRST_ORDERED_NODE_TYPE, null
+                    ).singleNodeValue;
+                    return el ? el.textContent.trim() : '';
+                """
                 try:
-                    price_element = WebDriverWait(self.driver, 3).until(
-                        EC.presence_of_element_located((
-                            By.XPATH,
-                            "//div[contains(@class, 'explanationSec01')]"
-                            "//tr[.//th[contains(normalize-space(.), '仕切価格')]]/td[1]"
-                        ))
+                    price_text = WebDriverWait(self.driver, 3).until(
+                        lambda d: (
+                            lambda t: t if re.search(r"\d", t or "") else False
+                        )(d.execute_script(JS_PRICE))
                     )
 
-                    price_text = (
-                        price_element.get_attribute("textContent") or ""
-                    ).strip()
-
                     match = re.search(r"\d[\d,]*", price_text)
+                    price = int(match.group(0).replace(",", ""))
+                    df.at[index, "price"] = price
+                    self.after(0, lambda p=price: self.log_comment(f"仕切価格(税抜): {p:,}"))
 
-                    if match:
-                        price = int(match.group(0).replace(",", ""))
-                        df.at[index, "price"] = price
-
-                        self.after(
-                            0,
-                            lambda p=price: self.log_comment(
-                                f"仕切価格(税抜): {p:,}"
-                            )
-                        )
-                    else:
-                        df.at[index, "price"] = None
-                        self.after(
-                            0,
-                            lambda: self.log_comment(
-                                "Không tìm thấy giá 仕切価格(税抜)"
-                            )
-                        )
-
+                except TimeoutException:
+                    df.at[index, "price"] = None
+                    self.after(0, lambda: self.log_comment("Không tìm thấy giá 仕切価格(税抜)"))
                 except Exception as e:
                     df.at[index, "price"] = None
                     self.after(
                         0,
                         lambda err=e: self.log_comment(
-                            f"Lỗi khi xử lý giá: {err}"
+                            f"Lỗi khi xử lý giá: {type(err).__name__}: {err}"
                         )
                     )
+
+                JS_SPEC = """
+                    const xp = "//h3[contains(., 'スペック情報')]"
+                             + "/following-sibling::div[contains(@class,'divTableSpec01')][1]";
+                    const table = document.evaluate(
+                        xp, document, null,
+                        XPathResult.FIRST_ORDERED_NODE_TYPE, null
+                    ).singleNodeValue;
+                    if (!table) return null;
+                    return Array.from(table.querySelectorAll('tr')).map(tr => {
+                        const th = tr.querySelector('th');
+                        const td = tr.querySelector('td');
+                        return [
+                            th ? th.innerText.trim() : '',
+                            td ? td.innerText.trim() : ''
+                        ];
+                    });
+                """
+
                 spec_list = []
                 try:
-                    spec_tables = self.driver.find_elements(By.XPATH, "//h3[contains(., 'スペック情報')]/following-sibling::div[contains(@class, 'divTableSpec01')][1]")
-                    if spec_tables:
-                        target_table = spec_tables[0]
-                        rows = target_table.find_elements(By.TAG_NAME, "tr")
-                        for tr in rows:
-                            try:
-                                th = tr.find_element(By.TAG_NAME, "th")
-                                td = tr.find_element(By.TAG_NAME, "td")
-                            except Exception:
-                                continue
-                            th_text = th.text.strip()
-                            td_text = td.text.strip()
-                            if any(keyword in th_text for keyword in IGNORE_KEYWORDS):
-                                continue
-                            if th_text and td_text:
-                                spec_list.append(f"{th_text}: {td_text}")
-                    else:
-                        self.after(0, lambda: self.log_comment("Không tìm thấy bảng スペック情報"))
+                    rows = WebDriverWait(self.driver, 3).until(
+                        lambda d: d.execute_script(JS_SPEC)
+                    )
+                    for th_text, td_text in rows:
+                        if any(keyword in th_text for keyword in IGNORE_KEYWORDS):
+                            continue
+                        if th_text and td_text:
+                            spec_list.append(f"{th_text}: {td_text}")
+                except TimeoutException:
+                    self.after(0, lambda: self.log_comment("Không tìm thấy bảng スペック情報"))
                 except Exception as e:
-                    self.after(0, lambda err=e: self.log_comment(f"Lỗi khi xử lý thông số: {err}"))
+                    self.after(
+                        0,
+                        lambda err=e: self.log_comment(
+                            f"Lỗi khi xử lý thông số: {type(err).__name__}: {err}"
+                        )
+                    )
 
                 if spec_list:
-                    df.at[index, "spec"] = ("\n".join(spec_list))
+                    df.at[index, "spec"] = "\n".join(spec_list)
                 else:
                     df.at[index, "spec"] = None
 
