@@ -329,29 +329,22 @@ class IdatenTab(ctk.CTkFrame):
                 self.driver.get(url)
 
                 try:
-                    images = WebDriverWait(self.driver, 15).until(EC.presence_of_all_elements_located((By.CSS_SELECTOR, "#jcarouselH li img.itemImgMaxWH111")))
+                    WebDriverWait(self.driver, 15).until(EC.presence_of_all_elements_located( (By.CSS_SELECTOR, "#jcarouselH li img.itemImgMaxWH111")))
+                    raw_urls = self.driver.execute_script(""" return Array.from( document.querySelectorAll('#jcarouselH li img.itemImgMaxWH111') ).map(img => img.currentSrc || img.src || img.getAttribute('data-src') || img.getAttribute('data-original') || '' ); """)
                 except Exception as e:
                     self.after(0, lambda s=shohin_code: self.log(f"Không tìm thấy ảnh: {s}"))
-                    self.after(0, lambda err=e: self.log(f"Lỗi: {err}"))
+                    self.after(0, lambda err=e: self.log(f"Lỗi: {type(err).__name__}: {err}"))
                     failed_products += 1
-                    failed_list.append({
-                        "jan": jan,
-                        "発注番号": shohin_code
-                    })
+                    failed_list.append({"jan": jan, "発注番号": shohin_code})
                     continue
-
-                self.after(0, lambda count=len(images): self.log(f"Tìm thấy {count} ảnh"))
-
-                for i, img in enumerate(images):
+                image_urls = []
+                for u in raw_urls:
+                    if u and u not in image_urls:
+                        image_urls.append(u)
+                self.after(0, lambda count=len(image_urls): self.log(f"Tìm thấy {count} ảnh"))
+                
+                for i, image_url in enumerate(image_urls):
                     try:
-                        image_url = img.get_attribute("src")
-
-                        if not image_url:
-                            image_url = img.get_attribute("data-src")
-
-                        if not image_url:
-                            image_url = img.get_attribute("data-original")
-
                         if "noimage.jpg" in image_url.lower():
                             self.after(0, lambda: self.log("  - Bỏ qua NO IMAGE"))
                             continue
