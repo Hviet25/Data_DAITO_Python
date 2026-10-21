@@ -9,10 +9,11 @@ import unicodedata
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from urllib.parse import parse_qs, quote, urlparse
-
 import customtkinter as ctk
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from PIL import Image, ImageCms
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException
@@ -21,9 +22,7 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
-
 from tabs.authority import Authority
-
 
 # ----------------------------------------------------------------------
 # Cấu hình độ an toàn dữ liệu
@@ -35,6 +34,9 @@ VERIFY_BY_RELOAD = True      # Trang không hiện mã/JAN: xác minh bằng t�
 IDENTITY_RETRIES = 2         # số lần tải lại khi chưa xác minh được trang
 REQUEST_DELAY = 0.2          # nghỉ giữa các sản phẩm (giây), tránh dồn request làm server trả nhầm trang
 CACHE_CLEAR_EVERY = 200      # xoá cache trình duyệt (giữ nguyên đăng nhập) sau mỗi N sản phẩm
+IMAGE_DOWNLOAD_ATTEMPTS = 4  # [MỚI] số lần thử tải 1 ảnh khi gặp lỗi mạng/máy chủ
+IMAGE_RETRY_BACKOFF = 1.5    # [MỚI] chờ 1.5s, 3s, 6s... giữa các lần thử
+IMAGE_DELAY = 0.15           # [MỚI] nghỉ giữa các ảnh để máy chủ ảnh không ngắt kết nối vì dồn request
 ILLEGAL_EXCEL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -302,6 +304,19 @@ class IdatenTab(ctk.CTkFrame):
     # ------------------------------------------------------------------
     # Bước 1: gửi ID & Password
     # ------------------------------------------------------------------
+    @staticmethod
+    def mount_retry(session):
+        """[MỚI] Tự thử lại ở tầng kết nối (bị reset, 429/5xx) và dùng lại kết nối có kiểm soát."""
+        kwargs = dict(total=2, connect=2, read=2, status=2, backoff_factor=1.0,
+                      status_forcelist=(429, 500, 502, 503, 504), respect_retry_after_header=True)
+        try:
+            retry = Retry(allowed_methods=frozenset(["GET"]), **kwargs)
+        except TypeError:                      # urllib3 bản cũ
+            retry = Retry(method_whitelist=frozenset(["GET"]), **kwargs)
+        adapter = HTTPAdapter(max_retries=retry, pool_connections=4, pool_maxsize=4)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+
     def build_driver(self):
         """Tạo 1 trình duyệt Chrome headless."""
         options = Options()
@@ -397,6 +412,7 @@ class IdatenTab(ctk.CTkFrame):
             self.after(0, lambda u=current_url: self.log(f"-> URL: {u}"))
 
             self.session = requests.Session()
+            self.mount_retry(self.session)   # [MỚI]
             cookies = self.driver.get_cookies()
             for cookie in cookies:
                 self.session.cookies.set(cookie["name"], cookie["value"], domain=cookie.get("domain"), path=cookie.get("path", "/"))
@@ -552,6 +568,7 @@ class IdatenTab(ctk.CTkFrame):
             total = len(df)
             success_products, failed_products, total_images = 0, 0, 0
             success_list, failed_list = [], []
+            failed_images = []   # [MỚI] từng ảnh lỗi (để biết chính xác ảnh nào cần tải lại)
             used_names = {}      # tên file (chữ thường) -> mã đã chiếm tên đó
             consecutive_fail = 0
 
@@ -618,29 +635,44 @@ class IdatenTab(ctk.CTkFrame):
 
                     self.after(0, lambda count=len(image_urls): self.log(f"Tìm thấy {count} ảnh"))
 
+                    referer = self.driver.current_url
                     saved_idx = 0
+                    candidate_idx = 0      # [MỚI] vị trí thật của ảnh (không tính NO IMAGE), KHÔNG dồn số khi 1 ảnh lỗi
+                    image_errors = []      # [MỚI] (tên file, url, lý do) của ảnh lỗi sau khi đã thử lại
+
                     for image_url in image_urls:
                         try:
                             if "noimage.jpg" in image_url.lower():
                                 self.after(0, lambda: self.log("  - Bỏ qua NO IMAGE"))
                                 continue
 
-                            # Đánh số theo ảnh ĐÃ LƯU: ảnh hợp lệ đầu tiên luôn là <tên>.jpg
-                            filename = f"{base_name}.jpg" if saved_idx == 0 else f"{base_name}_{saved_idx}.jpg"
+                            # Ảnh lỗi để TRỐNG đúng số của nó, các ảnh sau giữ nguyên số
+                            filename = f"{base_name}.jpg" if candidate_idx == 0 else f"{base_name}_{candidate_idx}.jpg"
+                            candidate_idx += 1
                             filepath = os.path.join(image_dir, filename)
 
-                            if self.download_and_process_image(image_url, filepath):
+                            ok_img, reason = self.download_and_process_image(image_url, filepath, referer)
+                            if ok_img:
                                 saved_idx += 1
                                 self.after(0, lambda fn=filename: self.log(f"Đã lưu: {fn}"))
                             else:
-                                self.after(0, lambda fn=filename: self.log(f"Tải thất bại: {fn}"))
+                                image_errors.append((filename, image_url, reason))
+                                self.after(0, lambda fn=filename, r=reason: self.log(f"✗ Tải thất bại {fn}: {r}"))
 
                         except Exception as e:
+                            image_errors.append((f"{base_name} (ảnh #{candidate_idx})", image_url, f"{type(e).__name__}: {e}"))
                             self.after(0, lambda err=e: self.log(f"Lỗi ảnh: {type(err).__name__}: {err}"))
 
-                    if saved_idx > 0:
+                        time.sleep(IMAGE_DELAY)
+
+                    total_images += saved_idx
+                    if image_errors:
+                        names = ", ".join(n for n, _, _ in image_errors)
+                        fail(jan, shohin_code, f"Thiếu {len(image_errors)}/{candidate_idx} ảnh ({names}); đã lưu {saved_idx}. Chạy lại bằng failed_products.xlsx")
+                        for n, u, r in image_errors:
+                            failed_images.append({"jan": jan, "発注番号": shohin_code, "Tên file thiếu": n, "URL": u, "Lý do": r})
+                    elif saved_idx > 0:
                         success_products += 1
-                        total_images += saved_idx
                         success_list.append({
                             "jan": jan, "発注番号": shohin_code,
                             "Số ảnh tải được": saved_idx, "Ghi chú": note
@@ -655,10 +687,14 @@ class IdatenTab(ctk.CTkFrame):
                 self.save_excel_safe(pd.DataFrame(success_list), os.path.join(output_dir, "success_products.xlsx"))
             if failed_list:
                 self.save_excel_safe(pd.DataFrame(failed_list), os.path.join(output_dir, "failed_products.xlsx"))
+            if failed_images:
+                self.save_excel_safe(pd.DataFrame(failed_images), os.path.join(output_dir, "failed_images.xlsx"))
 
             def log_finish():
                 self.log("\n================ HOÀN TẤT ================")
                 self.log(f"Tổng SP: {total} | Thành công: {success_products} | Lỗi: {failed_products} | Ảnh: {total_images}")
+                if failed_images:
+                    self.log(f"⚠ {len(failed_images)} ảnh tải lỗi sau khi đã thử lại → xem failed_images.xlsx, chạy lại bằng failed_products.xlsx")
                 if aborted:
                     self.log(f"⚠ ĐÃ DỪNG GIỮA CHỪNG: {aborted}")
                     messagebox.showwarning("Đã dừng", aborted)
@@ -672,25 +708,54 @@ class IdatenTab(ctk.CTkFrame):
             self.after(0, lambda: self.btn_start.configure(state="normal", text="Lấy Ảnh"))
             self.after(0, lambda: self.btn_comment_start.configure(state="normal"))
 
-    def download_and_process_image(self, image_url, filepath):
+    def fetch_image_bytes(self, image_url, referer):
+        """
+        [MỚI] Tải ảnh có thử lại. Trả về (bytes, "") hoặc (None, lý do).
+        Thử lại khi: mất kết nối / timeout / HTTP 429-5xx / tải thiếu byte.
+        Không thử lại khi: 403, 404... (lỗi cố định) hoặc phản hồi không phải ảnh.
+        """
+        last_reason = ""
+        for attempt in range(1, IMAGE_DOWNLOAD_ATTEMPTS + 1):
+            try:
+                response = self.session.get(image_url, timeout=(10, 30), headers={"Referer": referer})
+
+                if response.status_code in (429, 500, 502, 503, 504):
+                    last_reason = f"HTTP {response.status_code}"
+                elif response.status_code != 200:
+                    return None, f"HTTP {response.status_code}"          # lỗi cố định → không thử lại
+                else:
+                    content_type = response.headers.get("Content-Type", "")
+                    if "image" not in content_type.lower():
+                        return None, f"Phản hồi không phải ảnh (Content-Type: {content_type or 'trống'})"
+                    expected = response.headers.get("Content-Length")
+                    if (expected and expected.isdigit() and not response.headers.get("Content-Encoding")
+                            and len(response.content) != int(expected)):
+                        last_reason = f"Tải thiếu dữ liệu ({len(response.content)}/{expected} byte)"
+                    else:
+                        return response.content, ""
+            except requests.exceptions.RequestException as e:
+                last_reason = f"{type(e).__name__}: {str(e)[:150]}"
+                try:
+                    self.session.close()      # bỏ các kết nối cũ có thể đã bị máy chủ ngắt, lần sau mở kết nối mới
+                except Exception:
+                    pass
+
+            if attempt < IMAGE_DOWNLOAD_ATTEMPTS:
+                wait = IMAGE_RETRY_BACKOFF * (2 ** (attempt - 1))
+                self.after(0, lambda r=last_reason, a=attempt, w=wait: self.log(
+                    f"  ⚠ {r} → thử lại lần {a + 1}/{IMAGE_DOWNLOAD_ATTEMPTS} sau {w:.1f}s"))
+                time.sleep(wait)
+
+        return None, f"Hết {IMAGE_DOWNLOAD_ATTEMPTS} lần thử: {last_reason}"
+
+    def download_and_process_image(self, image_url, filepath, referer):
+        """[MỚI] Trả về (True, "") hoặc (False, lý do)."""
+        data, reason = self.fetch_image_bytes(image_url, referer)
+        if data is None:
+            return False, reason
+
         try:
-            response = self.session.get(
-                image_url,
-                timeout=30,
-                headers={"Referer": self.driver.current_url}   # User-Agent đã nằm sẵn trong self.session
-            )
-
-            if response.status_code != 200:
-                self.after(0, lambda status=response.status_code: self.log(f"HTTP ERROR: {status}"))
-                return False
-
-            content_type = response.headers.get("Content-Type", "")
-            self.after(0, lambda ct=content_type: self.log(f"Content-Type: {ct}"))
-            if "image" not in content_type.lower():
-                self.after(0, lambda: self.log("Response không phải image"))
-                return False
-
-            img = Image.open(io.BytesIO(response.content))
+            img = Image.open(io.BytesIO(data))
             icc_bytes = img.info.get("icc_profile")
             if icc_bytes:
                 try:
@@ -715,11 +780,13 @@ class IdatenTab(ctk.CTkFrame):
             y = (self.height - img.height) // 2
             background.paste(img, (x, y))
 
-            background.save(filepath, format="JPEG", quality=100, icc_profile=ImageCms.ImageCmsProfile(self.SRGB_PROFILE).tobytes())
-            return True
+            # Ghi ra file tạm rồi đổi tên: không bao giờ để lại file ảnh ghi dở
+            tmp_path = filepath + ".part"
+            background.save(tmp_path, format="JPEG", quality=100, icc_profile=ImageCms.ImageCmsProfile(self.SRGB_PROFILE).tobytes())
+            os.replace(tmp_path, filepath)
+            return True, ""
         except Exception as e:
-            self.after(0, lambda err=e: self.log(f"ERROR xử lý ảnh: {type(err).__name__}: {err}"))
-            return False
+            return False, f"Lỗi xử lý ảnh: {type(e).__name__}: {e}"
 
     # ------------------------------------------------------------------
     # Lấy comment (tên SP + giá + spec)

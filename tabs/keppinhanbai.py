@@ -1,24 +1,92 @@
 import os, csv, re, subprocess, shutil
-
 from pathlib import Path
-
 from datetime import datetime
-
 import customtkinter as ctk
-
 from tkinter import filedialog, messagebox
-
 import pandas as pd
-
 from tabs.authority import Authority
 
 
 class KeppinHanbaiTab(ctk.CTkFrame):
     SUPPLIER_CONFIG = {
-        "428": {"jan_column": "JANコード", "stock_column": "在庫数"},
-        "240": {"jan_column": "自社コード", "stock_column": "数量"},
-        "662": {"jan_column": "JAN", "stock_column": "在庫数"},
+        "428": {
+            "jp_code_column": "JANコード", 
+            "edi_code_column": "JANコード",
+            "operations": {
+                "欠品": {
+                    "mode": "stock",
+                    "stock_column": "在庫数",
+                    "condition": "zero",
+                    "target_status": "欠品",
+                    "output_prefix": "keppin",
+                },
+                "販売": {
+                    "mode": "stock",
+                    "stock_column": "在庫数",
+                    "condition": "nonzero",
+                    "target_status": "販売",
+                    "output_prefix": "hanbai",
+                },
+            },
+        },
+        
+        "240": {
+            "jp_code_column": "自社コード",
+            "edi_code_column": "JANコード",
+            "operations": {
+                "欠品": {
+                    "mode": "stock",
+                    "stock_column": "在庫数",
+                    "condition": "zero",
+                    "target_status": "欠品",
+                    "output_prefix": "keppin",
+                },
+                "販売": {
+                    "mode": "stock",
+                    "stock_column": "在庫数",
+                    "condition": "nonzero",
+                    "target_status": "販売",
+                    "output_prefix": "hanbai",
+                },
+            },
+        },
+
+        "662": {
+            "jp_code_column": "JAN",
+            "edi_code_column": "JANコード",
+            "operations": {
+                "欠品": {
+                    "mode": "stock",
+                    "stock_column": "在庫数",
+                    "condition": "zero",
+                    "target_status": "欠品",
+                    "output_prefix": "keppin",
+                },
+                "販売": {
+                    "mode": "stock",
+                    "stock_column": "在庫数",
+                    "condition": "nonzero",
+                    "target_status": "販売",
+                    "output_prefix": "hanbai",
+                },
+            },
+        },
+
+        "498": {
+            "jp_code_column": "大都様コード",
+            "edi_code_column": "商品コード",
+            "operations": {
+                "販売":{
+                    "mode": "code_list_transition",
+                    "from_status": "販売",
+                    "target_status": "欠品",
+                    "update_date" : True,
+                    "output_prefix": "keppin",
+                },
+            },
+        },
     }
+
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
         self.grid_columnconfigure(0, weight=1)
@@ -27,13 +95,14 @@ class KeppinHanbaiTab(ctk.CTkFrame):
         self.config_card.grid(row=0, column=0, padx=20, pady=(20, 10), sticky="ew")
         self.config_card.grid_columnconfigure((1, 3), weight=1)
         ctk.CTkLabel(self.config_card,  text="Nhà cung cấp:",  font=ctk.CTkFont(weight="bold")  ).grid(row=0, column=0, padx=(15, 5), pady=15, sticky="w")
-        self.combo_supplier = ctk.CTkComboBox(self.config_card,  values=list(self.SUPPLIER_CONFIG.keys()),  height=36,  corner_radius=8)
+        self.combo_supplier = ctk.CTkComboBox(self.config_card,  values=list(self.SUPPLIER_CONFIG.keys()),  height=36,  corner_radius=8, command=self.on_supplier_change)
         self.combo_supplier.set("428")
         self.combo_supplier.grid(row=0, column=1, padx=(5, 20), pady=15, sticky="ew")
         ctk.CTkLabel(self.config_card,  text="Loại xử lý:",  font=ctk.CTkFont(weight="bold")  ).grid(row=0, column=2, padx=(15, 5), pady=15, sticky="w")
-        self.combo_type = ctk.CTkComboBox(self.config_card,  values=["欠品", "販売"],  height=36,  corner_radius=8)
+        self.combo_type = ctk.CTkComboBox(self.config_card, values=list(self.SUPPLIER_CONFIG["428"]["operations"].keys()), height=36, corner_radius=8)
         self.combo_type.set("欠品")
         self.combo_type.grid(row=0, column=3, padx=(5, 15), pady=15, sticky="ew")
+        self.on_supplier_change(self.combo_supplier.get())
         self.io_card = ctk.CTkFrame(self, corner_radius=12)
         self.io_card.grid(row=1, column=0, padx=20, pady=5, sticky="ew")
         self.io_card.grid_columnconfigure(1, weight=1)
@@ -60,6 +129,15 @@ class KeppinHanbaiTab(ctk.CTkFrame):
     def log(self, text):
         self.txt_log.insert("end", text + "\n")
         self.txt_log.see("end")
+
+    def on_supplier_change(self, selected_supplier):
+        supplier = (selected_supplier or self.combo_supplier.get() ).strip()
+        config = self.SUPPLIER_CONFIG.get(supplier, {})
+        operations = config.get("operations", {})
+        options = list(operations.keys())
+        self.combo_type.configure(values=options)
+        if options and self.combo_type.get() not in options:
+            self.combo_type.set(options[0])
 
     def browse_jp(self):
         path = filedialog.askopenfilename(
@@ -169,122 +247,301 @@ class KeppinHanbaiTab(ctk.CTkFrame):
         finally:
             self.btn_start.configure(state="normal", text="Bắt Đầu Xử Lý")
 
-
     def process_files(self, jp_path, edi_path):
         supplier = self.combo_supplier.get().strip()
         process_type = self.combo_type.get().strip()
+
+        # Đọc file
         jp_headers, jp_rows, _, _ = self.read_source_file(jp_path)
-        edi_headers, edi_rows, edi_dialect, edi_encoding = self.read_source_file(edi_path)
+        edi_headers, edi_rows, edi_dialect, edi_encoding = (
+            self.read_source_file(edi_path)
+        )
         self.log(f"EDI encoding: {edi_encoding}")
         self.log(f"EDI headers: {edi_headers}")
 
-        jp_headers_clean = {h.strip(): h for h in jp_headers}
-        edi_headers_clean = {h.strip(): h for h in edi_headers}
-       
         supplier_config = self.SUPPLIER_CONFIG.get(supplier)
+
         if supplier_config is None:
             supported = ", ".join(self.SUPPLIER_CONFIG.keys())
             raise ValueError(
-                f"NCC {supplier} chưa được cấu hình. Các NCC hiện hỗ trợ: {supported}."
+                f"NCC {supplier} chưa được cấu hình. "
+                f"Các NCC hiện hỗ trợ: {supported}."
             )
 
-        for configured_column in (
-            supplier_config["jan_column"],
-            supplier_config["stock_column"],
-        ):
-            if configured_column not in jp_headers_clean:
-                raise ValueError(
-                    f"File JP của NCC {supplier} không có cột '{configured_column}'."
-                )
+        operation_config = supplier_config.get(
+            "operations", {}
+        ).get(process_type)
 
-        if "JANコード" not in edi_headers_clean:
-            raise ValueError("File EDI không có cột JANコード.")
+        if operation_config is None:
+            raise ValueError(
+                f"NCC {supplier} chưa có cấu hình "
+                f"cho thao tác '{process_type}'."
+            )
+
+        jp_code_name = operation_config.get(
+            "jp_code_column",
+            supplier_config.get("jp_code_column"),
+        )
+
+        edi_code_name = operation_config.get(
+            "edi_code_column",
+            supplier_config.get("edi_code_column"),
+        )
+
+        if not jp_code_name or not edi_code_name:
+            raise ValueError(
+                f"NCC {supplier} chưa cấu hình đầy đủ cột mã."
+            )
+
+        jp_headers_clean = {
+            self.normalize_header(h): h
+            for h in jp_headers
+        }
+
+        edi_headers_clean = {
+            self.normalize_header(h): h
+            for h in edi_headers
+        }
+
+        jp_code_key = self.normalize_header(jp_code_name)
+        edi_code_key = self.normalize_header(edi_code_name)
+
+        if jp_code_key not in jp_headers_clean:
+            raise ValueError(
+                f"File JP của NCC {supplier} không có "
+                f"cột mã '{jp_code_name}'."
+            )
+
+        if edi_code_key not in edi_headers_clean:
+            raise ValueError(
+                f"File EDI không có cột mã '{edi_code_name}'."
+            )
+        
         if "ステータス" not in edi_headers_clean:
             raise ValueError("File EDI không có cột ステータス.")
-        if "期日指定" not in edi_headers_clean:
-            raise ValueError("File EDI không có cột 期日指定.")
 
-        jp_code_col = jp_headers_clean[supplier_config["jan_column"]]
-        stock_col = jp_headers_clean[supplier_config["stock_column"]]
+        jp_code_col = jp_headers_clean[jp_code_key]
+        edi_code_col = edi_headers_clean[edi_code_key]
+        status_col = edi_headers_clean["ステータス"]
 
-        target_status = "欠品" if process_type == "欠品" else "販売"
+        update_date = operation_config.get("update_date", True)
+        date_col = None
+
+        if update_date:
+            if "期日指定" not in edi_headers_clean:
+                raise ValueError(
+                    "File EDI không có cột 期日指定."
+                )
+
+            date_col = edi_headers_clean["期日指定"]
+
+        mode = operation_config.get("mode")
+        target_status = operation_config["target_status"]
 
         today = datetime.now().strftime("%Y-%m-%d")
 
-        target_jans = set()
+        target_codes = set()
+        stock_col = None
 
+        if mode == "stock":
+            stock_column_name = operation_config.get("stock_column")
 
-        for row in jp_rows:
-            code = self.normalize_jan(row.get(jp_code_col, ""))
-            stock_raw = self.normalize_jan(row.get(stock_col, ""))
-            if not code or not stock_raw:
-                continue
-            try:
-                stock = float(stock_raw.replace(",", ""))
-            except Exception:
-                continue
+            if not stock_column_name:
+                raise ValueError(
+                    f"NCC {supplier}, thao tác {process_type}: "
+                    "chưa cấu hình stock_column."
+                )
 
-            if (process_type == "欠品" and stock == 0) or (process_type == "販売" and stock != 0):
-                target_jans.add(code)
+            stock_key = self.normalize_header(stock_column_name)
 
-        edi_jan_col = edi_headers_clean["JANコード"]
-        status_col = edi_headers_clean["ステータス"]
-        date_col = edi_headers_clean["期日指定"]
+            if stock_key not in jp_headers_clean:
+                raise ValueError(
+                    f"File JP của NCC {supplier} không có "
+                    f"cột tồn kho '{stock_column_name}'."
+                )
 
-        same_status_rows = []
+            stock_col = jp_headers_clean[stock_key]
+            condition = operation_config.get("condition")
 
-        for row in edi_rows:
-            edi_jan = self.normalize_jan(row.get(edi_jan_col, ""))
-            edi_status = str(row.get(status_col, "")).strip()
-            if edi_jan in target_jans and edi_status == target_status:
-                same_status_rows.append(edi_jan)
-        if same_status_rows:
-            same_status_jans = list(dict.fromkeys(same_status_rows))
-            messagebox.showwarning(
-                "Không thể xử lý",
-                f"Đã chọn xử lý: {process_type}\n\n"
-                f"File EDI đã có {len(same_status_jans)} JAN "
-                f"đang ở trạng thái 「{target_status}」.\n\n"
-                f"Vui lòng chọn lại loại xử lý."
+            if condition not in ("zero", "nonzero"):
+                raise ValueError(
+                    f"Điều kiện tồn kho không hợp lệ: {condition}"
+                )
+
+            for row in jp_rows:
+                code = self.normalize_jan(row.get(jp_code_col, ""))
+                stock_raw = self.normalize_jan(row.get(stock_col, ""))
+
+                if not code or not stock_raw:
+                    continue
+
+                try:
+                    stock = float(stock_raw.replace(",", ""))
+                except (ValueError, TypeError):
+                    continue
+
+                if condition == "zero" and stock == 0:
+                    target_codes.add(code)
+
+                elif condition == "nonzero" and stock != 0:
+                    target_codes.add(code)
+
+        elif mode == "code_list_transition":
+            for row in jp_rows:
+                code = self.normalize_jan(row.get(jp_code_col, ""))
+
+                if code:
+                    target_codes.add(code)
+
+        else:
+            raise ValueError(
+                f"Mode xử lý chưa được hỗ trợ: {mode}"
             )
 
-            self.log(
-                f"KHÔNG XỬ LÝ: Có {len(same_status_jans)} JAN "
-                f"đã có ステータス = {target_status}."
-            )
+        if mode == "stock":
+            same_status_codes = []
 
-            for jan in same_status_jans[:20]:
-                self.log(f"  - {jan}")
+            for row in edi_rows:
+                edi_code = self.normalize_jan(
+                    row.get(edi_code_col, "")
+                )
+                edi_status = str(
+                    row.get(status_col, "")
+                ).strip()
 
-            if len(same_status_jans) > 20:
-                self.log(f"  ... và còn {len(same_status_jans) - 20} JAN khác.")
-            return
+                if (
+                    edi_code in target_codes
+                    and edi_status == target_status
+                ):
+                    same_status_codes.append(edi_code)
 
+            if same_status_codes:
+                same_status_codes = list(
+                    dict.fromkeys(same_status_codes)
+                )
+
+                messagebox.showwarning(
+                    "Không thể xử lý",
+                    f"Đã chọn xử lý: {process_type}\n\n"
+                    f"File EDI đã có {len(same_status_codes)} mã "
+                    f"đang ở trạng thái 「{target_status}」.\n\n"
+                    "Vui lòng kiểm tra lại file và loại xử lý."
+                )
+
+                self.log(
+                    f"KHÔNG XỬ LÝ: Có {len(same_status_codes)} mã "
+                    f"đã có ステータス = {target_status}."
+                )
+
+                for code in same_status_codes[:20]:
+                    self.log(f"  - {code}")
+
+                if len(same_status_codes) > 20:
+                    self.log(
+                        f"  ... và còn "
+                        f"{len(same_status_codes) - 20} mã khác."
+                    )
+
+                return
+            
         matched_rows = []
         matched_count = 0
 
+        already_target_count = 0
+        skipped_status_count = 0
+
+        from_status = operation_config.get("from_status")
+
         for row in edi_rows:
-            edi_jan = self.normalize_jan(row.get(edi_jan_col, ""))
-            if edi_jan in target_jans:
-                row[edi_jan_col] = edi_jan
-                row[status_col] = target_status
+            edi_code = self.normalize_jan(
+                row.get(edi_code_col, "")
+            )
+
+            if not edi_code or edi_code not in target_codes:
+                continue
+
+            current_status = str(
+                row.get(status_col, "")
+            ).strip()
+
+            if mode == "code_list_transition":
+                if current_status == target_status:
+                    already_target_count += 1
+                    continue
+
+                if current_status != from_status:
+                    skipped_status_count += 1
+                    continue
+
+            row[status_col] = target_status
+
+            if date_col is not None:
                 row[date_col] = today
-                matched_rows.append(row)
-                matched_count += 1
+
+            matched_rows.append(row)
+            matched_count += 1
 
         date_name = datetime.now().strftime("%d%m%Y")
-        output_name = f"{supplier}_{'keppin' if process_type == '欠品' else 'hanbai'}_{date_name}.csv"
-        output_path = str(Path(edi_path).parent / output_name)
 
-        self.write_csv_safe(output_path, edi_headers, matched_rows, edi_dialect, edi_encoding)
+        output_suffix = operation_config.get(
+            "output_suffix",
+            process_type,
+        )
+
+        output_name = (
+            f"{supplier}_{output_suffix}_{date_name}.csv"
+        )
+
+        output_path = str(
+            Path(edi_path).parent / output_name
+        )
+
+        self.write_csv_safe(
+            output_path,
+            edi_headers,
+            matched_rows,
+            edi_dialect,
+            edi_encoding or "utf-8-sig",
+        )
+
         self.log(f"Nhà cung cấp: {supplier}")
-        self.log(f"Xử lý: {process_type}")
+        self.log(f"Loại xử lý: {process_type}")
+        self.log(f"Cột mã JP: {jp_code_name}")
+        self.log(f"Cột mã EDI: {edi_code_name}")
         self.log(f"JP: {jp_path}")
         self.log(f"EDI: {edi_path}")
-        self.log(f"Ngày xử lý: {today}")
-        self.log(f"Số JAN đủ điều kiện từ JP: {len(target_jans)}")
-        self.log(f"Số dòng EDI match: {matched_count}")
-        self.log(f"Số dòng EDI bị xóa: {len(edi_rows) - matched_count}")
+        self.log(f"Ngày chạy: {today}")
+        self.log(f"Số mã đủ điều kiện từ JP: {len(target_codes)}")
+
+        if mode == "stock":
+            self.log(f"Cột tồn kho: {stock_col}")
+            self.log(
+                f"Điều kiện tồn kho: "
+                f"{'bằng 0' if condition == 'zero' else 'khác 0'}"
+            )
+
+        elif mode == "code_list_transition":
+            self.log(
+                f"Chuyển trạng thái: {from_status} -> {target_status}"
+            )
+            self.log(
+                f"Số dòng đã ở {target_status}, bỏ qua: "
+                f"{already_target_count}"
+            )
+            self.log(
+                f"Số dòng có mã trùng nhưng trạng thái khác "
+                f"{from_status}, bỏ qua: {skipped_status_count}"
+            )
+
+        self.log(f"Số dòng EDI đưa vào kết quả: {matched_count}")
+        self.log(
+            f"Số dòng EDI không đưa vào kết quả: "
+            f"{len(edi_rows) - matched_count}"
+        )
         self.log(f"File kết quả: {output_path}")
 
-        messagebox.showinfo("Hoàn tất", f"Đã xử lý {matched_count} dòng EDI.\n\nFile:\n{output_path}")
+        messagebox.showinfo(
+            "Hoàn tất",
+            f"Đã xử lý {matched_count} dòng EDI.\n\n"
+            f"File:\n{output_path}"
+        )
