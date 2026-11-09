@@ -20,24 +20,35 @@
   const IMG_NO = "Chưa có hình";
   const BLANK_LABEL = "(Trống)";
 
+  // A table counts as a product table when its header has one of these words
+  // (or it has td.product_img_num cells).
+  const KNOWN_HEADS = [HEAD_JAN, HEAD_MAKER, "商品コード", "商品名", "品番", "型番", "発注", "マカロン", "コード"];
+  const MIN_TOKEN = 4; // parts of a cell shorter than this are not indexed (avoid matching "1", "OK"...)
+
   // Result columns. `filter: true` → Excel-style filter in the header.
+  // TSV keeps the old order (Input, Status, Maker, Image) and adds 2 columns at the end.
   const COLUMNS = [
     { key: "line", label: "#", tsv: null, filter: false, num: true },
-    { key: "jan", label: "JAN Code", tsv: "JAN Code", filter: true },
+    { key: "input", label: "Mã nhập", tsv: "Input", filter: true, mono: true },
     { key: "status", label: "Trạng thái", tsv: "Mapping Status", filter: true },
     { key: "maker", label: "メーカー名", tsv: "Manufacturer", filter: true },
     { key: "image", label: "Hình", tsv: "Image Status", filter: true },
+    { key: "matchCol", label: "Khớp cột", tsv: "Matched Column", filter: true },
+    { key: "jan", label: "JAN (trang)", tsv: "JAN Code", filter: true, mono: true },
   ];
 
   const clean = (s) =>
     String(s ?? "")
       .replace(/\s+/g, " ")
       .trim();
-  // Compare JANs on trimmed, half-width text (full-width digits → normal digits).
-  const normJan = (s) =>
+  // Compare codes on half-width, upper-case text without spaces (full-width → normal).
+  const normKey = (s) =>
     String(s ?? "")
       .normalize("NFKC")
+      .toUpperCase()
       .replace(/\s+/g, "");
+  // Looser key: also ignore hyphens / dots / underscores (ABC-123 = ABC123).
+  const looseKey = (s) => normKey(s).replace(/[-‐‑–—−_.]/g, "");
   const normHead = (s) => clean(s).normalize("NFKC").replace(/\s+/g, "");
   const esc = (s) =>
     String(s ?? "").replace(
@@ -63,90 +74,157 @@
     return docs;
   }
 
+  // Text of a cell, ignoring cells that only wrap another (layout) table.
+  const cellText = (c) => (c.querySelector("table") ? "" : c.textContent);
+
   function findHeaderRow(table) {
+    const wants = KNOWN_HEADS.map(normHead);
     for (const row of table.rows) {
-      const texts = [...row.cells].map((c) => normHead(c.textContent));
-      if (texts.some((t) => t.includes(normHead(HEAD_JAN)))) return row;
+      const texts = [...row.cells].map((c) => normHead(cellText(c)));
+      if (texts.some((t) => wants.some((w) => t.includes(w)))) return row;
     }
     return null;
   }
 
   function colIndex(headerRow, label) {
     const want = normHead(label);
-    const cells = [...headerRow.cells].map((c) => normHead(c.textContent));
+    const cells = [...headerRow.cells].map((c) => normHead(cellText(c)));
     let idx = cells.findIndex((t) => t === want);
     if (idx === -1) idx = cells.findIndex((t) => t.includes(want));
     return idx;
   }
 
-  /** Map(jan → { maker, hasImage }) from every table with a JANコード header. */
+  // Visible text of a cell + values typed in its inputs.
+  function cellValues(cell) {
+    const vals = [cell.textContent];
+    for (const el of cell.querySelectorAll("input, textarea")) {
+      if (!/^(hidden|checkbox|radio|button|submit|image)$/i.test(el.type) && el.value)
+        vals.push(el.value);
+    }
+    return vals;
+  }
+
+  /**
+   * Index EVERY cell of every product table, so any code (JAN, 商品コード,
+   * マカロンコード, 発注コード, ...) can be looked up.
+   *   exact: whole cell value   token: parts of a cell split on space / , 、 ; |
+   *   loose: whole cell value without - . _
+   * Each key → [{ product, col }] (one entry per product row).
+   */
   function readTables() {
-    const map = new Map();
+    const index = { exact: new Map(), token: new Map(), loose: new Map() };
+    const add = (map, key, hit) => {
+      if (!key) return;
+      const list = map.get(key);
+      if (!list) map.set(key, [hit]);
+      else if (!list.some((h) => h.product === hit.product)) list.push(hit);
+    };
     let tableCount = 0;
+    let productCount = 0;
+
     for (const doc of allDocuments()) {
       for (const table of doc.querySelectorAll("table")) {
         if (table.closest("#" + ROOT_ID)) continue;
         const header = findHeaderRow(table);
-        if (!header) continue;
-        const janIdx = colIndex(header, HEAD_JAN);
-        const makerIdx = colIndex(header, HEAD_MAKER);
-        const imgIdx = colIndex(header, HEAD_IMAGE);
-        if (janIdx === -1) continue;
-        tableCount += 1;
+        if (!header && !table.querySelector("td." + IMG_CELL_CLASS)) continue;
+        const labels = header ? [...header.cells].map((c) => clean(cellText(c))) : [];
+        const idx = (label) => (header ? colIndex(header, label) : -1);
+        const janIdx = idx(HEAD_JAN);
+        const makerIdx = idx(HEAD_MAKER);
+        const imgIdx = idx(HEAD_IMAGE);
+        let rowsHere = 0;
 
         for (const row of table.rows) {
-          if (
-            row === header ||
-            (row.querySelector("th") && !row.querySelector("td"))
-          )
-            continue;
-          const cells = row.cells;
-          if (!cells[janIdx]) continue;
-          const jan = normJan(cells[janIdx].textContent);
-          if (!jan || map.has(jan)) continue; // keep the first row for a JAN
+          if (row === header || (row.querySelector("th") && !row.querySelector("td"))) continue;
+          const cells = [...row.cells];
+          const text = (i) => (i >= 0 && cells[i] ? clean(cells[i].textContent) : "");
           const imgCell =
-            row.querySelector("td." + IMG_CELL_CLASS) ||
-            (imgIdx >= 0 ? cells[imgIdx] : null);
-          map.set(jan, {
-            maker:
-              makerIdx >= 0 && cells[makerIdx]
-                ? clean(cells[makerIdx].textContent)
-                : "",
+            row.querySelector("td." + IMG_CELL_CLASS) || (imgIdx >= 0 ? cells[imgIdx] : null);
+          const product = {
+            jan: text(janIdx),
+            maker: text(makerIdx),
             hasImage: !!imgCell?.querySelector('img[src]:not([src=""])'),
+          };
+
+          let indexed = false;
+          cells.forEach((cell, ci) => {
+            if (cell === imgCell || cell.querySelector("table")) return;
+            const hit = { product, col: labels[ci] || `Cột ${ci + 1}` };
+            for (const raw of cellValues(cell)) {
+              const full = normKey(raw);
+              if (!full) continue;
+              indexed = true;
+              add(index.exact, full, hit);
+              add(index.loose, looseKey(raw), hit);
+              for (const part of String(raw).normalize("NFKC").toUpperCase().split(/[\s/,、;|]+/)) {
+                if (part.length >= MIN_TOKEN && part !== full) add(index.token, part, hit);
+              }
+            }
           });
+          if (indexed) rowsHere += 1;
+        }
+        if (rowsHere) {
+          tableCount += 1;
+          productCount += rowsHere;
         }
       }
     }
-    return { map, tableCount };
+    return { index, tableCount, productCount };
+  }
+
+  // Exact cell value first, then a part of a cell, then ignoring - . _
+  function lookup(index, value) {
+    return (
+      index.exact.get(normKey(value)) ||
+      index.token.get(normKey(value)) ||
+      index.loose.get(looseKey(value)) ||
+      null
+    );
   }
 
   // ---------- Mapping ----------
+  // Each line = one product. A line may have several values separated by TAB
+  // (several columns pasted from Excel): the first value that matches wins.
   function runMapping(inputText) {
     const lines = String(inputText).replace(/\r/g, "").split("\n");
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop(); // trailing blank lines
 
-    const { map, tableCount } = readTables();
+    const { index, tableCount, productCount } = readTables();
     if (!tableCount)
       throw new Error(
-        `Không tìm thấy bảng nào có cột "${HEAD_JAN}" trên trang.`,
+        `Không tìm thấy bảng sản phẩm trên trang (cần bảng có tiêu đề như ${HEAD_JAN}, ${HEAD_MAKER}, 商品コード...).`,
       );
 
     const rows = lines.map((line, i) => {
-      const jan = clean(line);
-      if (!jan)
-        return { line: i + 1, jan: "", status: "", maker: "", image: "" }; // keeps alignment
-      const hit = map.get(normJan(jan));
-      return hit
-        ? {
-            line: i + 1,
-            jan,
-            status: ST_PRICE,
-            maker: hit.maker,
-            image: hit.hasImage ? IMG_YES : IMG_NO,
-          }
-        : { line: i + 1, jan, status: ST_NEW, maker: "", image: "" };
+      const values = line.split("\t").map(clean).filter(Boolean);
+      const base = {
+        line: i + 1,
+        input: values.join(" | "),
+        status: "",
+        maker: "",
+        image: "",
+        matchCol: "",
+        jan: "",
+        hits: 0,
+      };
+      if (!values.length) return base; // blank line keeps alignment
+      for (const v of values) {
+        const hits = lookup(index, v);
+        if (!hits) continue;
+        const { product, col } = hits[0]; // several products → take the first one on the page
+        return {
+          ...base,
+          status: ST_PRICE,
+          maker: product.maker,
+          image: product.hasImage ? IMG_YES : IMG_NO,
+          matchCol: col,
+          jan: product.jan,
+          hits: hits.length,
+        };
+      }
+      return { ...base, status: ST_NEW };
     });
-    return { rows, tableCount, foundOnPage: map.size };
+    return { rows, tableCount, foundOnPage: productCount };
   }
 
   async function copyText(text) {
@@ -205,7 +283,7 @@
       *{box-sizing:border-box;margin:0;padding:0}
       .panel{width:360px;max-width:calc(100vw - 32px);background:#fff;color:#1f2937;border:1px solid #e5e7eb;border-radius:12px;
         box-shadow:0 12px 32px rgba(0,0,0,.18);font:13px/1.45 "Segoe UI",Arial,sans-serif;overflow:hidden;display:flex;flex-direction:column;max-height:calc(100vh - 32px)}
-      .panel.wide{width:780px}
+
       header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fdf2f8;border-bottom:1px solid #fbcfe8;cursor:move;user-select:none;flex:none}
       header b{flex:1;font-size:14px;color:#9d174d}
       .x{border:0;background:none;font-size:18px;line-height:1;color:#9d174d;cursor:pointer;padding:2px 6px;border-radius:6px}
@@ -245,7 +323,9 @@
       .fbtn.active{background:#db2777;border-color:#db2777;color:#fff}
       td{padding:5px 8px;border-bottom:1px solid #f3f4f6;white-space:nowrap}
       td.num{color:#9ca3af;text-align:right}
-      td.jan{font-family:Consolas,monospace}
+      td.mono{font-family:Consolas,monospace}
+      .hits{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#fef3c7;color:#b45309;font:600 10px "Segoe UI",Arial,sans-serif}
+      .panel.wide{width:920px}
       tr:hover td{background:#fdf2f8}
       .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600}
       .tag.price{background:#dbeafe;color:#1d4ed8}
@@ -272,10 +352,10 @@
     <div class="panel" id="panel">
       <header id="drag"><b>Macaron Mapping</b><button class="x" id="close" title="Đóng">×</button></header>
       <div class="body">
-        <label class="lbl" for="jans">Dán danh sách JAN (mỗi dòng 1 mã)</label>
-        <textarea id="jans" spellcheck="false" placeholder="4901234567890&#10;4987654321098&#10;..."></textarea>
+        <label class="lbl" for="jans">Dán mã cần tìm – mỗi dòng 1 sản phẩm (JAN, 商品コード, マカロンコード, 発注コード… mã nào cũng được)</label>
+        <textarea id="jans" spellcheck="false" placeholder="4901234567890&#10;ABC-12345&#10;MC0001234&#10;... (dán nhiều cột từ Excel cũng được: khớp cột nào lấy cột đó)"></textarea>
         <button class="btn primary" id="run">Run Mapping</button>
-        <div class="status" id="status">Tìm kiếm JAN trên hệ thống trước, rồi dán danh sách và bấm Run Mapping.</div>
+        <div class="status" id="status">Tìm sản phẩm trên hệ thống trước, rồi dán danh sách mã và bấm Run Mapping. Mã được so với MỌI cột của bảng.</div>
 
         <section id="results" class="hidden" style="display:flex;flex-direction:column;gap:8px">
           <div class="chips" id="chips"></div>
@@ -286,7 +366,7 @@
           </div>
           <div class="row">
             <label class="opt grow"><input type="checkbox" id="withHeader"> Kèm dòng tiêu đề</label>
-            <button class="btn" id="copyAll" title="Copy tất cả theo thứ tự đã dán – dán thẳng cạnh cột JAN gốc">Copy tất cả</button>
+            <button class="btn" id="copyAll" title="Copy tất cả theo thứ tự đã dán – dán thẳng cạnh cột mã gốc">Copy tất cả</button>
             <button class="btn primary" id="copyFiltered">Copy dòng đang hiển thị</button>
           </div>
         </section>
@@ -312,9 +392,12 @@
     [IMG_YES]: "yes",
     [IMG_NO]: "no",
   };
-  const cellHtml = (key, value) => {
+  const cellHtml = (key, row) => {
+    const value = row[key];
     if ((key === "status" || key === "image") && tagClass[value])
       return `<span class="tag ${tagClass[value]}">${esc(value)}</span>`;
+    if (key === "input" && row.hits > 1)
+      return `${esc(value)}<span class="hits" title="Khớp ${row.hits} sản phẩm – đang lấy sản phẩm đầu tiên trên trang">×${row.hits}</span>`;
     return esc(value);
   };
 
@@ -351,7 +434,7 @@
             (r) =>
               `<tr>${COLUMNS.map(
                 (c) =>
-                  `<td class="${c.num ? "num" : ""} ${c.key === "jan" ? "jan" : ""}">${cellHtml(c.key, r[c.key])}</td>`,
+                  `<td class="${c.num ? "num" : ""} ${c.mono ? "mono" : ""}">${cellHtml(c.key, r)}</td>`,
               ).join("")}</tr>`,
           )
           .join("")
@@ -526,7 +609,7 @@
   $("run").addEventListener("click", () => {
     const text = $("jans").value;
     if (!text.trim()) {
-      setStatus("Chưa có JAN nào trong ô nhập.", "error");
+      setStatus("Chưa có mã nào trong ô nhập.", "error");
       return;
     }
     try {

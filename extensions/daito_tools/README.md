@@ -7,7 +7,7 @@ Gộp tất cả extension của team vào **một** extension. Bấm icon **D**
 | 🚫 禁止チェッカー | Google Sheets (sheet tên bắt đầu `VN_`) hoặc file Excel/CSV | Bấm trong menu → mở popup công cụ |
 | 🎙️ Meeting Translator | Google Meet | Bấm trong menu → mở popup công cụ |
 | 🖼️ IDATEN Helper | idaten.ne.jp, Google Sheets | Bấm trong menu → bật/tắt panel trên trang |
-| 🧁 Macaron | Hệ thống nội bộ (trang có bảng JANコード) | Bấm trong menu → panel dán JAN → Run Mapping → kết quả TSV vào clipboard |
+| 🧁 Macaron | Hệ thống nội bộ (trang có bảng sản phẩm) | Bấm trong menu → dán mã bất kỳ (JAN, 商品コード, マカロンコード, 発注コード…) → Run Mapping → bảng có lọc, copy TSV |
 | ✂️ Name Cutter | Bất kỳ đâu (dán cột tên) | Bấm trong menu → dán tên → Process → New Name · Cut Part · Color (TSV); tách màu ở mọi tên, chỉ cắt tên > 50 ký tự |
 
 - Công cụ hợp với trang đang mở được đánh dấu **Trang này**.

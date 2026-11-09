@@ -1,0 +1,33 @@
+# DATA DAITO - install with setup.bat (or: pip install -r requirements.txt)
+# Exact versions = the set tested on the team PC (Python 3.14). Newer, untested versions can be
+# blocked by Windows Smart App Control, so change a version here only after testing it.
+
+# App + general tools
+customtkinter==6.0.0
+darkdetect==0.8.0
+packaging==26.3
+pillow==12.3.0
+pandas==3.0.5
+python-dateutil==2.9.0.post0
+six==1.17.0
+tzdata==2026.3
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+requests==2.34.2
+certifi==2026.7.22
+charset-normalizer==3.5.1
+idna==3.19
+urllib3==2.7.0
+
+# OCR tool (TIFF -> PDF & Word). Models are in driver/ocr_models (in the repo, no download needed)
+numpy==2.5.3
+opencv-python-headless==5.0.0.93
+onnxruntime==1.31.1
+flatbuffers==25.12.19
+protobuf==7.36.1
+reportlab==5.1.0
+python-docx==1.2.0
+lxml==6.1.3
+typing_extensions==4.16.0
+
+# Only needed to build the .exe: pip install pyinstaller==6.22.2, then pyinstaller DATA_DAITO.spec

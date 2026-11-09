@@ -1077,7 +1077,7 @@ def find_models(explicit: str | None = None) -> Path:
     folder = Path(explicit or os.environ.get("OCR_MODELS") or DEFAULT_MODELS)
     missing = [name for name in (REC_MODEL, DET_MODEL) if not (folder / name).exists()]
     if missing:
-        raise FileNotFoundError(f"Thiếu model OCR ({', '.join(missing)}) trong {folder}.")
+        raise FileNotFoundError(f"Thiếu model OCR ({', '.join(missing)}) trong {folder}. Chạy git pull để lấy driver/ocr_models.")
     return folder
 
 
@@ -1543,7 +1543,7 @@ def run_batch(files: list[str], out_dir: str, options: Options, events: queue.Qu
         try:
             load_backend()
         except Exception as exc:  # ImportError, or OSError when Windows blocks a DLL
-            events.put(("error", f"Không tải được thư viện OCR: {type(exc).__name__}: {exc}"))
+            events.put(("error", f"Không tải được thư viện OCR: {type(exc).__name__}: {exc}\nChạy setup.bat trong thư mục Data_DAITO để cài thư viện."))
             return
 
         counts = {}
