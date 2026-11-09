@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meeting Assistant — Live Translation & AI Summary</title>
+    <link rel="stylesheet" href="preview.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- HEADER -->
+      <header class="header">
+        <div class="headerLeft">
+          <div class="brand">
+            <div class="logoIcon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="22"></line>
+              </svg>
+            </div>
+            <div class="brandText">
+              <div class="titleRow">
+                <span class="title">Meeting Assistant</span>
+                <span id="liveStatus" class="statusBadge offline">
+                  <span class="statusDot"></span>
+                  <span class="statusText">OFFLINE</span>
+                </span>
+              </div>
+              <div class="subtitleRow">
+                <span class="langPair">
+                  <span class="flag">🇯🇵</span> JA <span class="arrow">→</span> <span class="flag">🇻🇳</span> VI
+                </span>
+                <span class="dotDivider">•</span>
+                <span id="subtitle" class="subtitle">Waiting for Google Meet...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="headerRight">
+          <!-- Auto-scroll pill toggle -->
+          <button id="btnAutoScrollToggle" class="togglePill active" title="Toggle Auto-Scroll (A)">
+            <span class="toggleDot"></span>
+            <span class="toggleLabel">Auto-scroll ON</span>
+          </button>
+
+          <!-- Search filter input -->
+          <div class="searchWrapper">
+            <svg class="searchIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="inpSearch" class="searchInput" placeholder="Filter captions..." autocomplete="off" />
+            <button id="btnClearSearch" class="clearSearchBtn" title="Clear filter" style="display: none;">✕</button>
+          </div>
+
+          <!-- AI Summarize button (Header) -->
+          <button id="btnSummarizeHeader" class="btn aiBtn headerBtn" title="Summarize meeting with AI">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path>
+            </svg>
+            <span>AI Summary</span>
+          </button>
+
+          <!-- Close button -->
+          <button id="btnClose" class="iconBtn" aria-label="Close" title="Close preview (Esc)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- CONTENT (Chat list) -->
+      <main id="scrollContainer" class="content">
+        <div id="chatList" class="chatList"></div>
+
+        <!-- Floating Jump to bottom button -->
+        <button id="floatingJumpBottom" class="floatingJumpBtn" style="display: none;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <polyline points="19 12 12 19 5 12"></polyline>
+          </svg>
+          <span id="floatingJumpText">Jump to bottom</span>
+          <span id="floatingUnreadBadge" class="unreadBadge" style="display: none;">0</span>
+        </button>
+      </main>
+
+      <!-- FOOTER -->
+      <footer class="footer">
+        <div class="footerLeft">
+          <div class="statPill">
+            <span class="statLabel">Items</span>
+            <span id="txtCount" class="statValue">0</span>
+          </div>
+
+          <div class="statDivider"></div>
+
+          <div id="translationStatus" class="translationStatus">
+            <span class="statusSpinner"></span>
+            <span class="statusMsg">Connecting to Google Meet...</span>
+          </div>
+        </div>
+
+        <div class="footerRight">
+          <button id="btnRefresh" class="btn footerBtn" title="Re-sync all captions from Meet">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
+            </svg>
+            <span>Sync</span>
+          </button>
+
+          <button id="btnSummarizeFooter" class="btn aiBtn footerBtn" title="Generate AI Meeting Summary">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path>
+            </svg>
+            <span>Summarize Meeting</span>
+          </button>
+
+          <button id="btnScrollBottom" class="btn primary footerBtn" title="Scroll to latest caption">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+            <span>Bottom</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+
+    <!-- AI SUMMARY MODAL -->
+    <div id="summaryModal" class="modalBackdrop" style="display: none;">
+      <div class="modalContainer">
+        <!-- MODAL HEADER -->
+        <div class="modalHeader">
+          <div class="modalTitleRow">
+            <div class="aiBadgeIcon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path>
+              </svg>
+            </div>
+            <div>
+              <div class="modalTitle">Meeting Content Summary</div>
+              <div class="modalSubtitle">AI-powered executive notes & action items</div>
+            </div>
+          </div>
+          <div class="modalHeaderActions">
+            <button id="btnApiKeySettings" class="iconBtn small" title="Configure Gemini API Key">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="7.5" cy="15.5" r="5.5"></circle>
+                <path d="m21 2-9.6 9.6"></path>
+                <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
+              </svg>
+            </button>
+            <button id="btnCloseSummaryModal" class="iconBtn small" title="Close (Esc)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- MODAL BODY -->
+        <div class="modalBody">
+          <!-- API KEY CONFIG VIEW (Hidden unless opened or key missing) -->
+          <div id="apiKeyConfigSection" class="apiKeyCard" style="display: none;">
+            <div class="apiKeyCardTitle">Google Gemini API Key</div>
+            <div class="apiKeyCardHint">
+              Enter your Gemini API key to enable instant meeting summaries. Get a free key from 
+              <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" class="apiKeyLink">Google AI Studio</a>.
+            </div>
+            <div class="apiKeyInputRow">
+              <input type="password" id="inpGeminiApiKey" class="apiKeyInput" placeholder="AIzaSy... or paste key here" autocomplete="off" />
+              <button id="btnSaveApiKey" class="btn primary small">Save Key</button>
+            </div>
+          </div>
+
+          <!-- LOADING VIEW -->
+          <div id="summaryLoading" class="summaryLoading" style="display: none;">
+            <div class="loadingSparkle">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path>
+              </svg>
+            </div>
+            <div id="summaryLoadingText" class="loadingTitle">Analyzing meeting transcript...</div>
+            <div class="loadingSubtitle">Extracting key topics, discussion points, and action items with Gemini AI</div>
+            <div class="skeletonLoader">
+              <div class="skeletonLine" style="width: 80%;"></div>
+              <div class="skeletonLine" style="width: 95%;"></div>
+              <div class="skeletonLine" style="width: 60%;"></div>
+              <div class="skeletonLine" style="width: 85%;"></div>
+            </div>
+          </div>
+
+          <!-- SUMMARY RESULT -->
+          <div id="summaryResult" class="summaryContent" style="display: none;"></div>
+
+          <!-- ERROR VIEW -->
+          <div id="summaryError" class="summaryErrorState" style="display: none;">
+            <div class="errorIcon">⚠️</div>
+            <div id="summaryErrorMsg" class="errorMsg">Failed to generate summary.</div>
+            <button id="btnRetrySummary" class="btn primary small">Retry</button>
+          </div>
+        </div>
+
+        <!-- MODAL FOOTER -->
+        <div class="modalFooter">
+          <div class="modalFooterLeft">
+            <button id="btnExportJsonModal" class="btn small tertiary" title="Export original raw transcript">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Export Raw JSON</span>
+            </button>
+          </div>
+          <div class="modalFooterRight">
+            <button id="btnRegenerateSummary" class="btn small tertiary" title="Regenerate summary">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
+              </svg>
+              <span>Regenerate</span>
+            </button>
+            <button id="btnCopySummary" class="btn small secondary" title="Copy markdown summary">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span>Copy Notes</span>
+            </button>
+            <button id="btnDownloadSummary" class="btn small primary" title="Download summary as markdown file">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Download (.md)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toast" class="toast"></div>
+
+    <script src="preview.js"></script>
+  </body>
+</html>

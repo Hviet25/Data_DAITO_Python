@@ -4,13 +4,13 @@
 a = Analysis(
     ['DAITO_DATA.py'],
     pathex=[],
-    binaries=[('driver/chromedriver.exe', 'driver')],
-    datas=[],
+    binaries=[],
+    datas=[('driver/ocr_models', 'driver/ocr_models'), ('driver/unei_templates', 'driver/unei_templates')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=['PySide6', 'shiboken6'],
     noarchive=False,
     optimize=0,
 )

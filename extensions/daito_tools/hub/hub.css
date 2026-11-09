@@ -1,0 +1,53 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  width: 340px;
+  padding: 14px;
+  font-family: "Segoe UI", -apple-system, Roboto, Arial, sans-serif;
+  background: #f8f9fa;
+  color: #212529;
+}
+
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+h1 { font-size: 16px; font-weight: 700; }
+.muted { color: #868e96; font-size: 11px; }
+
+#tools { display: flex; flex-direction: column; gap: 8px; }
+
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #dee2e6;
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.tool:hover { border-color: #4c6ef5; box-shadow: 0 2px 8px rgba(76, 110, 245, .15); }
+.tool.match { border-color: #4c6ef5; background: #f3f6ff; }
+.tool .emoji { font-size: 22px; width: 28px; text-align: center; }
+.tool .text { flex: 1; min-width: 0; }
+.tool .name { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.tool .desc { font-size: 11px; color: #6c757d; margin-top: 2px; }
+
+.tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #4c6ef5;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.status { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: #fff3bf; color: #5c3c00; }
+.status.error { background: #ffe3e3; color: #a51111; }
+.hidden { display: none; }
+
+footer { margin-top: 12px; }

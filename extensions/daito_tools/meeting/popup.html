@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meeting Assistant</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- HEADER -->
+      <div class="header">
+        <div class="brand">
+          <div class="logo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="22"></line>
+            </svg>
+          </div>
+          <div>
+            <div class="title">Meeting Assistant</div>
+            <div class="subtitle">Google Meet Realtime Translator</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAIN ACTIONS -->
+      <div class="actionGrid">
+        <button id="btnPreview" class="btn primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span>Open Live Preview</span>
+        </button>
+
+        <button id="btnSummarize" class="btn aiBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"></path>
+          </svg>
+          <span>Summarize Content</span>
+        </button>
+      </div>
+
+      <!-- STATUS CARD -->
+      <div class="card statusCard">
+        <div class="statusRow">
+          <span class="label">Session Status</span>
+          <span id="txtStatus" class="value badge ready">Ready</span>
+        </div>
+        <div class="statusRow">
+          <span class="label">Captured Captions</span>
+          <span id="txtCount" class="value badge count">0</span>
+        </div>
+      </div>
+
+      <div class="tip">
+        <span class="tipIcon">💡</span>
+        <span>Make sure Closed Captions (CC) are enabled in Google Meet.</span>
+      </div>
+    </div>
+
+    <script src="popup.js"></script>
+    <!-- Optional module: VI -> JA subtitles. Remove this line to disable it. -->
+    <script type="module" src="subtitles/launcher.js"></script>
+    <script src="../common/back.js"></script>
+  </body>
+</html>

@@ -3,6 +3,7 @@ from tabs.png_to_jpg import PngToJpgTab
 from tabs.image_resize import ImageResizeTab
 from tabs.count_and_missing_image import CountMissingImageTab
 from tabs.copy_image import StringAndCopyTab
+from tabs.ocr_converter import OcrConverterTab
 
 def create_general_tool_button(app, name, text, row):
         button = ctk.CTkButton(app.general_tools_frame, text=text, anchor="w", height=34, corner_radius=7, fg_color="transparent", hover_color=("#E8ECF1", "#282C31"), text_color=("gray25", "gray80"), font=("Segoe UI", 12), command=lambda n=name: app.show_general_tool(n))
@@ -22,6 +23,7 @@ def create_general_tools(app):
         app.general_tools["resize"] = ImageResizeTab(master=app.general_container)
         app.general_tools["missing"] = CountMissingImageTab(master=app.general_container)
         app.general_tools["copy"] = StringAndCopyTab(master=app.general_container)
+        app.general_tools["ocr"] = OcrConverterTab(master=app.general_container)
 
         for tool in app.general_tools.values():
             tool.grid( row=0, column=0, sticky="nsew" ) 

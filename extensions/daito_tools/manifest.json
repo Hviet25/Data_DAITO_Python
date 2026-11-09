@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "DAITO Tools",
+  "version": "1.3.0",
+  "description": "Bộ công cụ DAITO: 禁止チェッカー, Meeting Translator, IDATEN Helper, Macaron, Name Cutter – gộp trong một extension.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "DAITO Tools",
+    "default_popup": "hub/hub.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": ["activeTab", "scripting", "tabs", "storage", "downloads"],
+  "host_permissions": [
+    "https://www.idaten.ne.jp/*",
+    "https://*.idaten.ne.jp/*",
+    "https://docs.google.com/spreadsheets/*",
+    "https://meet.google.com/*",
+    "https://translate.google.com/*",
+    "https://translate.googleapis.com/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.idaten.ne.jp/*", "https://docs.google.com/spreadsheets/*"],
+      "js": ["idaten/content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://docs.google.com/spreadsheets/*"],
+      "js": ["prohibited/js/content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["meeting/contentScript.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://translate.google.com/*"],
+      "js": ["meeting/translateContent.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

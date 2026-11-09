@@ -1,7 +1,6 @@
 import customtkinter as ctk
 from tabs.keppinhanbai import KeppinHanbaiTab
 from tabs.rakuten_url import RakutenTab
-from tabs.idaten_tool import IdatenTab
 
 def create_task_tool_button(app, name, text, row):
         button = ctk.CTkButton(app.task_tools_frame, text=text, anchor="w", height=34, corner_radius=7, fg_color="transparent", hover_color=("#E8ECF1", "#282C31"), text_color=("gray25", "gray80"), font=("Segoe UI", 12), command=lambda n=name: app.show_task_tool(n))
@@ -17,7 +16,6 @@ def create_task_tools(app):
         app.task_container.grid_rowconfigure( 0, weight=1 )
         app.task_container.grid_columnconfigure( 0, weight=1 )
 
-        app.task_tools["idaten"] = IdatenTab( master=app.task_container )
         app.task_tools["keppin_hanbai"] = KeppinHanbaiTab( master=app.task_container )
         app.task_tools["rakuten"] = RakutenTab(master=app.task_container)
 

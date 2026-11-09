@@ -70,7 +70,7 @@ class CountMissingImageTab(ctk.CTkFrame):
 
         self.btn_check = ctk.CTkButton(
             self.config_card,
-            text="Kiểm Tra Ngay",
+            text="Kiểm Tra",
             font=ctk.CTkFont(size=14, weight="bold"),
             height=38,
             corner_radius=8,

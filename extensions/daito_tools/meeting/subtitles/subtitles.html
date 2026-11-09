@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VI → JA Subtitles</title>
+    <link rel="stylesheet" href="subtitles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- TOOLBAR (H to hide, e.g. when presenting this window in Meet) -->
+      <header id="toolbar" class="toolbar">
+        <div class="toolbarLeft">
+          <button id="btnMic" class="micBtn" title="Bật/tắt micro (Space)">
+            <span class="micDot"></span>
+            <span id="btnMicLabel">Start</span>
+          </button>
+          <span class="langPair">🇻🇳 VI <span class="arrow">→</span> 🇯🇵 JA</span>
+          <span id="status" class="status">Ready</span>
+        </div>
+        <div class="toolbarRight">
+          <button id="btnSource" class="toolBtn" title="Hiện/ẩn câu tiếng Việt (V)">VI</button>
+          <button id="btnFontDown" class="toolBtn" title="Chữ nhỏ hơn (-)">A−</button>
+          <button id="btnFontUp" class="toolBtn" title="Chữ lớn hơn (+)">A+</button>
+          <button id="btnClear" class="toolBtn" title="Xoá phụ đề (C)">Clear</button>
+          <button id="btnHideToolbar" class="toolBtn" title="Ẩn thanh công cụ (H)">⤢</button>
+        </div>
+      </header>
+
+      <!-- SUBTITLE STAGE -->
+      <main id="stage" class="stage">
+        <div id="lines" class="lines">
+          <div id="placeholder" class="placeholder">
+            Nói tiếng Việt — phụ đề tiếng Nhật sẽ hiện ở đây.<br />
+            <span class="placeholderJa">ベトナム語の発言が日本語字幕でここに表示されます。</span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="subtitles.js"></script>
+  </body>
+</html>
