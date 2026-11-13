@@ -3,6 +3,10 @@
 Paste many 発注番号 (order_code) -> query hrnb.dt_order_to_supplier -> show the dates in a table
 (copy to clipboard / export to Excel).
 
+One query (dt_order_to_supplier joined with dt_order_product_detail) fetches every date column plus
+delivery_type; the rows are then split by delivery_type, and each 区分 (直送 = 2, 南港 = 3) is shown with
+only its own columns. See DELIVERY_TYPES / VIEWS below.
+
 JP data has an extra "0" at the end of the code: a 10-character code ending in "0" is trimmed to
 9 characters before querying. 9-character codes are used as they are.
 
@@ -35,22 +39,42 @@ try:
 except ImportError:  # shown in the UI instead of crashing the whole app
     pymysql = None
 
-TABLE = "hrnb.dt_order_to_supplier"
-# (DB column, header shown in the table / Excel). The first one is the code we search by.
-COLUMNS = [
-    ("order_code", "発注番号"),
-    ("order_date", "受注日"),
-    ("shipment_date_period", "出荷期限"),
-    ("edi_delivery_date", "出荷予定日"),
-    ("arrival_date", "出荷日"),
-]
+TABLE = "hrnb.dt_order_to_supplier"            # alias os - the dates
+DETAIL_TABLE = "hrnb.dt_order_product_detail"   # alias od - delivery_type
+CODE_COLUMN = "order_code"
+TYPE_COLUMN = "delivery_type"
+# (table alias, column): everything any 区分 needs - fetched in ONE query, then split by delivery_type
+SQL_COLUMNS = [("os", "order_code"), ("od", "delivery_type"), ("os", "order_date"), ("os", "shipment_date_period"),
+               ("os", "edi_delivery_date"), ("os", "arrival_date"), ("os", "arrival_date_plan")]
+SELECT_COLUMNS = [col for _, col in SQL_COLUMNS]
+# DISTINCT: an order has one detail row per product -> without it the same order would repeat.
+# LEFT JOIN: an order with no detail row still shows (in その他) instead of looking "not found".
+BASE_SQL = (f"SELECT DISTINCT {', '.join(f'{t}.{c}' for t, c in SQL_COLUMNS)} "
+            f"FROM {TABLE} os LEFT JOIN {DETAIL_TABLE} od ON od.{CODE_COLUMN} = os.{CODE_COLUMN}")
+
+# delivery_type -> 区分
+DELIVERY_TYPES = {2: "直送", 3: "南港"}
+OTHER = "その他"      # a delivery_type not listed above (or no detail row) - shown with every column
+MISSING = "該当なし"  # code not in the DB
+NO_DETAIL = "明細なし"  # 配送区分 text when the order has no row in dt_order_product_detail
+
+# columns shown for each 区分: (DB column, header)
+VIEWS = {
+    "直送": [("order_code", "発注番号"), ("delivery_type", "配送区分"), ("order_date", "受注日"),
+            ("shipment_date_period", "出荷期限"), ("edi_delivery_date", "出荷予定日"), ("arrival_date", "出荷日")],
+    "南港": [("order_code", "発注番号"), ("delivery_type", "配送区分"), ("order_date", "受注日"),
+            ("shipment_date_period", "出荷期限"), ("edi_delivery_date", "出荷予定日"), ("arrival_date", "出荷完了日"),
+            ("arrival_date_plan", "南港予定日")],
+    OTHER: [("order_code", "発注番号"), ("delivery_type", "配送区分"), ("order_date", "受注日"),
+            ("shipment_date_period", "出荷期限"), ("edi_delivery_date", "出荷予定日"), ("arrival_date", "出荷日"),
+            ("arrival_date_plan", "南港予定日")],
+}
 HIGHLIGHT_COLUMN = "edi_delivery_date"   # 出荷予定日 - the important one, highlighted in the table and Excel
-INPUT_HEADER = "入力コード"      # the code exactly as pasted (with the JP "0")
-NOT_FOUND = "該当なし"
+INPUT_HEADER = "入力コード"              # the code exactly as pasted (with the JP "0")
+MISSING_HEADERS = [INPUT_HEADER, "発注番号", "状態"]
 BATCH_SIZE = 1000  # codes per query, keeps each IN (...) a sane size
 CONFIG_FILE = Path(os.environ.get("APPDATA") or Path.home()) / "DATA_DAITO" / "sc_database.json"
 
-FILTERS = ["Tất cả", "Tìm thấy", "Không thấy"]
 GREEN = ("#2b8a3e", "#4ade80")
 RED = ("#B42318", "#F97066")
 MUTED = ("gray45", "gray60")
@@ -141,9 +165,9 @@ def friendly_error(exc):
     code = exc.args[0] if exc.args and isinstance(exc.args[0], int) else None
     hints = {
         1045: "Sai user hoặc mật khẩu.",
-        1054: "Sai tên cột trong bảng (kiểm tra COLUMNS ở đầu file).",
-        1142: f"User không có quyền SELECT trên {TABLE}.",
-        1146: f"Không tìm thấy bảng {TABLE}.",
+        1054: "Sai tên cột trong bảng (kiểm tra SQL_COLUMNS ở đầu file).",
+        1142: f"User không có quyền SELECT trên {TABLE} / {DETAIL_TABLE}.",
+        1146: f"Không tìm thấy bảng {TABLE} / {DETAIL_TABLE}.",
         2003: "Không kết nối được tới host/port (kiểm tra VPN, firewall, host, port).",
         2005: "Không tìm thấy host (sai tên host?).",
         2013: "Mất kết nối giữa chừng (query quá lâu hoặc mạng yếu).",
@@ -153,16 +177,14 @@ def friendly_error(exc):
 
 # ---------------------------------------------------------------- data
 def fetch_orders(cfg, codes):
-    """Rows (tuples in COLUMNS order) for the given order codes."""
-    select = ", ".join(col for col, _ in COLUMNS)
-    key = COLUMNS[0][0]
+    """Rows as dicts {column: value} for the given order codes."""
     rows = []
     with connect(connection_settings(cfg)) as conn, conn.cursor() as cur:
         for start in range(0, len(codes), BATCH_SIZE):
             part = codes[start:start + BATCH_SIZE]
             placeholders = ", ".join(["%s"] * len(part))
-            cur.execute(f"SELECT {select} FROM {TABLE} WHERE {key} IN ({placeholders})", part)
-            rows.extend(cur.fetchall())
+            cur.execute(f"{BASE_SQL} WHERE os.{CODE_COLUMN} IN ({placeholders})", part)
+            rows.extend(dict(zip(SELECT_COLUMNS, row)) for row in cur.fetchall())
     return rows
 
 
@@ -194,25 +216,61 @@ def cell_text(value):
     return str(value)
 
 
+def order_type_of(row):
+    try:
+        return int(str(row.get(TYPE_COLUMN)).strip())
+    except ValueError:
+        return None
+
+
+def group_of(row):
+    return DELIVERY_TYPES.get(order_type_of(row), OTHER)
+
+
+def type_label(row):
+    """配送区分 text: 直送 / 南港, 明細なし when there is no detail row, or the raw value for an unknown type."""
+    if row.get(TYPE_COLUMN) is None:
+        return NO_DETAIL
+    return DELIVERY_TYPES.get(order_type_of(row), f"type {cell_text(row.get(TYPE_COLUMN))}")
+
+
 def build_records(inputs, rows):
-    """One record per DB row, in pasted order. A code with no row gets one 'not found' record in its place."""
+    """One record per DB row, in pasted order. A code with no row gets one MISSING record in its place."""
     by_code = {}
     for row in rows:
-        by_code.setdefault(cell_text(row[0]).strip().lower(), []).append(row)
+        by_code.setdefault(cell_text(row[CODE_COLUMN]).strip().lower(), []).append(row)
     records = []
     for code in inputs:
         hits = by_code.get(db_code(code).lower())
         if hits:
-            records += [{"input": code, "values": row, "found": True} for row in hits]
+            records += [{"input": code, "row": row, "group": group_of(row)} for row in hits]
         else:
-            records.append({"input": code, "values": (None,) * len(COLUMNS), "found": False})
+            records.append({"input": code, "row": {}, "group": MISSING})
     return records
 
 
-def record_cells(rec):
-    if rec["found"]:
-        return [rec["input"]] + [cell_text(v) for v in rec["values"]]
-    return [rec["input"], NOT_FOUND] + [""] * (len(COLUMNS) - 1)
+def view_headers(group):
+    return MISSING_HEADERS if group == MISSING else [INPUT_HEADER] + [h for _, h in VIEWS[group]]
+
+
+def view_values(rec):
+    """Raw values for the record's own view (dates stay dates - used for Excel)."""
+    if rec["group"] == MISSING:
+        return [rec["input"], db_code(rec["input"]), MISSING]
+    row = rec["row"]
+    return [rec["input"]] + [type_label(row) if col == TYPE_COLUMN else row.get(col) for col, _ in VIEWS[rec["group"]]]
+
+
+def view_cells(rec):
+    return [cell_text(v) for v in view_values(rec)]
+
+
+def key_column(group):
+    """Index of the highlighted column (出荷予定日) in a view, or None."""
+    if group == MISSING:
+        return None
+    cols = [col for col, _ in VIEWS[group]]
+    return 1 + cols.index(HIGHLIGHT_COLUMN) if HIGHLIGHT_COLUMN in cols else None
 
 
 # ---------------------------------------------------------------- settings dialog
@@ -246,7 +304,7 @@ class DbSettingsDialog(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             self, justify="left", wraplength=470, font=("Segoe UI", 11), text_color=("gray40", "gray60"),
-            text=(f"Bảng: {TABLE}  •  Kết nối luôn ở chế độ READ ONLY.\n"
+            text=(f"Bảng: {TABLE} + {DETAIL_TABLE}  •  Kết nối luôn ở chế độ READ ONLY.\n"
                   "Mật khẩu được mã hóa bằng Windows (DPAPI): chỉ tài khoản Windows này trên máy này giải mã được.\n"
                   f"File lưu: {CONFIG_FILE}"),
         ).grid(row=5, column=0, columnspan=3, padx=20, pady=(10, 6), sticky="w")
@@ -307,8 +365,8 @@ class DbSettingsDialog(ctk.CTkToplevel):
                 with connect(connection_settings(cfg)) as conn, conn.cursor() as cur:
                     cur.execute("SELECT VERSION()")
                     version = cur.fetchone()[0]
-                    cur.execute(f"SELECT {', '.join(c for c, _ in COLUMNS)} FROM {TABLE} LIMIT 1")
-                msg, ok = f"Kết nối OK - server {version}, đọc được {TABLE}.", True
+                    cur.execute(f"{BASE_SQL} LIMIT 1")
+                msg, ok = f"Kết nối OK - server {version}, đọc được {TABLE} + {DETAIL_TABLE}.", True
             except Exception as exc:
                 msg, ok = friendly_error(exc), False
             self.after(0, lambda: (self.set_status(msg, ok), self.btn_test.configure(state="normal")))
@@ -344,11 +402,13 @@ class ScOrderSearchTab(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        self.headers = [INPUT_HEADER] + [jp for _, jp in COLUMNS]
-        self.key_col = 1 + [col for col, _ in COLUMNS].index(HIGHLIGHT_COLUMN)
         self.colors = TABLE_COLORS["Light"]
         self._press = (0, 1)
         self.records, self.missing, self.shown = [], [], []
+        self.by_group = {}             # 区分 -> its records, in the current sort order
+        self.group = "直送"            # the view on screen
+        self._rendered_group = None
+        self.view_labels = {}          # segmented-button label -> 区分
         self.sort_state = (None, False)
         self.dialog = None
 
@@ -368,7 +428,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         head.grid(row=0, column=0, columnspan=2, padx=20, pady=(18, 10), sticky="ew")
         head.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(head, text="Order to Supplier", font=ctk.CTkFont(size=20, weight="bold")).grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(head, text=f"{TABLE}  •  tra cứu ngày theo 発注番号", font=("Segoe UI", 11),
+        ctk.CTkLabel(head, text=f"{TABLE}  •  tra cứu ngày theo 発注番号  •  直送 / 南港", font=("Segoe UI", 11),
                      text_color=MUTED).grid(row=1, column=0, sticky="w")
         self.conn_label = ctk.CTkLabel(head, text="", height=28, corner_radius=14, font=("Segoe UI", 11),
                                        fg_color=("#EEF1F5", "#2A2E33"))
@@ -377,16 +437,16 @@ class ScOrderSearchTab(ctk.CTkFrame):
                       text_color=("gray15", "gray90"), command=self.open_settings).grid(row=0, column=2, rowspan=2)
 
     def _build_input_panel(self):
-        panel = ctk.CTkFrame(self, corner_radius=12, width=200)
+        panel = ctk.CTkFrame(self, corner_radius=12, width=184)
         panel.grid(row=1, column=0, padx=(20, 6), pady=(0, 10), sticky="ns")
         panel.grid_rowconfigure(2, weight=1)
         panel.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(panel, text="発注番号", font=ctk.CTkFont(size=14, weight="bold")).grid(row=0, column=0, padx=14, pady=(14, 0), sticky="w")
-        ctk.CTkLabel(panel, text="Dán từ Excel, mỗi dòng 1 mã.\nMã 10 ký tự có 0 cuối → tự bỏ số 0.",
+        ctk.CTkLabel(panel, text="Dán từ Excel, mỗi dòng 1 mã.\nMã 10 ký tự có 0 cuối\n→ tự bỏ số 0.",
                      justify="left", font=("Segoe UI", 11), text_color=MUTED).grid(row=1, column=0, padx=14, pady=(2, 8), sticky="w")
 
-        self.codes_box = ctk.CTkTextbox(panel, width=172, corner_radius=8, border_width=1, wrap="none",
+        self.codes_box = ctk.CTkTextbox(panel, width=156, corner_radius=8, border_width=1, wrap="none",
                                         font=("Consolas", 12))
         self.codes_box.grid(row=2, column=0, padx=14, sticky="nsew")
         self.codes_box.bind("<Control-Return>", lambda e: (self.search(), "break")[1])
@@ -396,13 +456,13 @@ class ScOrderSearchTab(ctk.CTkFrame):
         self.code_count = ctk.CTkLabel(panel, text="", font=("Segoe UI", 11), text_color=MUTED, justify="left")
         self.code_count.grid(row=3, column=0, padx=14, pady=(6, 8), sticky="w")
 
-        self.btn_search = ctk.CTkButton(panel, text="Tìm kiếm   (Ctrl+Enter)", height=40, font=ctk.CTkFont(size=14, weight="bold"),
+        self.btn_search = ctk.CTkButton(panel, text="Tìm kiếm", height=40, font=ctk.CTkFont(size=14, weight="bold"),
                                         fg_color="#2b8a3e", hover_color="#1b5e20", command=self.search)
         self.btn_search.grid(row=4, column=0, padx=14, sticky="ew")
         ctk.CTkButton(panel, text="Xóa hết", height=30, fg_color="transparent", border_width=1,
                       text_color=("gray15", "gray90"), command=self.clear).grid(row=5, column=0, padx=14, pady=(8, 0), sticky="ew")
 
-        self.status = ctk.CTkLabel(panel, text="", wraplength=172, justify="left", font=("Segoe UI", 11))
+        self.status = ctk.CTkLabel(panel, text="", wraplength=156, justify="left", font=("Segoe UI", 11))
         self.status.grid(row=6, column=0, padx=14, pady=(8, 14), sticky="w")
 
     def _build_result_panel(self):
@@ -426,18 +486,18 @@ class ScOrderSearchTab(ctk.CTkFrame):
             sub = ctk.CTkLabel(tile, text=" ", font=("Segoe UI", 10), text_color=MUTED)
             sub.pack(anchor="w", padx=12, pady=(0, 6))
             self.tiles[key] = (value, sub)
+        # click the "Không thấy" tile's link to copy the missing codes
+        link = self.tiles["missing"][1]
+        link.configure(cursor="hand2")
+        link.bind("<Button-1>", lambda e: self.copy_missing() if self.missing else None)
 
-        # toolbar
+        # toolbar: one button per 区分 (each has its own columns)
         bar = ctk.CTkFrame(panel, fg_color="transparent")
         bar.grid(row=1, column=0, columnspan=2, padx=14, pady=(0, 8), sticky="ew")
         bar.grid_columnconfigure(1, weight=1)
-        self.filter = ctk.CTkSegmentedButton(bar, values=FILTERS, height=30, command=lambda _: self.render_table())
-        self.filter.set(FILTERS[0])
-        self.filter.grid(row=0, column=0, sticky="w")
-        self.btn_missing = ctk.CTkButton(bar, text="Copy mã thiếu", width=110, height=30, fg_color="transparent", border_width=1,
-                                         text_color=RED, border_color=RED, hover_color=("#FEE4E2", "#3A1A1A"),
-                                         command=self.copy_missing)
-        self.btn_missing.grid(row=0, column=2, padx=4)
+        self.views = ctk.CTkSegmentedButton(bar, values=["直送"], height=30, font=("Meiryo UI", 12),
+                                            command=self.on_view_change)
+        self.views.grid(row=0, column=0, sticky="w")
         self.btn_copy = ctk.CTkButton(bar, text="Copy", width=70, height=30, command=self.copy_shown)
         self.btn_copy.grid(row=0, column=3, padx=4)
         self.btn_export = ctk.CTkButton(bar, text="Excel", width=70, height=30, command=self.export_excel)
@@ -446,7 +506,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         # table - tksheet instead of ttk.Treeview because Treeview cannot colour a single column.
         # "clam" lets tksheet colour its scrollbars (the Windows theme ignores colours); no other tab uses ttk.
         ttk.Style(self).theme_use("clam")
-        self.sheet = Sheet(panel, headers=self.headers, data=[], show_row_index=False, show_top_left=False,
+        self.sheet = Sheet(panel, headers=view_headers(self.group), data=[], show_row_index=False, show_top_left=False,
                            font=("Segoe UI", 10, "normal"), header_font=("Meiryo UI", 10, "bold"),
                            default_row_height=28, default_header_height=32)
         self.sheet.enable_bindings("single_select", "drag_select", "ctrl_select", "row_select", "column_width_resize",
@@ -482,17 +542,22 @@ class ScOrderSearchTab(ctk.CTkFrame):
     def apply_highlights(self):
         c = self.colors
         self.sheet.dehighlight_all(redraw=False)
-        self.sheet.highlight_columns(self.key_col, bg=c["key_bg"], fg=c["key_fg"], highlight_header=False, redraw=False)
-        self.sheet.highlight_cells(column=self.key_col, canvas="header", bg=c["key_head_bg"], fg=c["key_head_fg"], redraw=False)
-        missing_rows = [i for i, r in enumerate(self.shown) if not r["found"]]
-        if missing_rows:
-            self.sheet.highlight_rows(missing_rows, bg=c["miss_bg"], fg=c["miss_fg"], redraw=False)
+        key = key_column(self.group)
+        if key is not None:
+            self.sheet.highlight_columns(key, bg=c["key_bg"], fg=c["key_fg"], highlight_header=False, redraw=False)
+            self.sheet.highlight_cells(column=key, canvas="header", bg=c["key_head_bg"], fg=c["key_head_fg"], redraw=False)
+        if self.group == MISSING:  # the 状態 column
+            self.sheet.highlight_columns(len(MISSING_HEADERS) - 1, bg=c["miss_bg"], fg=c["miss_fg"],
+                                         highlight_header=False, redraw=False)
         self.sheet.redraw()
 
     def fit_columns(self):
         """Spread the columns over the full table width."""
-        base = [96, 96] + [82] * (len(self.headers) - 2)
-        base[self.key_col] = 100
+        width = {INPUT_HEADER: 84, "発注番号": 80, "配送区分": 64, "状態": 92}
+        base = [width.get(h, 76) for h in view_headers(self.group)]
+        key = key_column(self.group)
+        if key is not None:
+            base[key] = 92
         extra = max(0, self.sheet.MT.winfo_width() - sum(base) - 4) // len(base)
         self.sheet.set_column_widths([w + extra for w in base])
         self.sheet.redraw()
@@ -504,7 +569,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         x, resizing = self._press
         if resizing is None and abs(event.x - x) < 4:
             col = self.sheet.identify_column(event, allow_end=False)
-            if col is not None and col < len(self.headers):
+            if col is not None and col < len(view_headers(self.group)):
                 self.sort_by(col)
 
     # ---------- small helpers
@@ -529,8 +594,8 @@ class ScOrderSearchTab(ctk.CTkFrame):
         trimmed = sum(1 for c in codes if db_code(c) != c)
         text = f"{len(codes)} mã"
         if trimmed:
-            text += f"  •  {trimmed} mã sẽ bỏ số 0 cuối"
-        self.code_count.configure(text=text)
+            text += f"  •  {trimmed} mã bỏ 0 cuối"
+        self.code_count.configure(text=text + "\nCtrl+Enter để tìm")
 
     def set_status(self, text, ok=None):
         color = {True: GREEN, False: RED}.get(ok, ("gray20", "gray80"))
@@ -566,69 +631,94 @@ class ScOrderSearchTab(ctk.CTkFrame):
                 msg = friendly_error(exc)
                 self.after(0, lambda: self.set_status(f"Lỗi: {msg}", False))
             finally:
-                self.after(0, lambda: self.btn_search.configure(state="normal", text="Tìm kiếm   (Ctrl+Enter)"))
+                self.after(0, lambda: self.btn_search.configure(state="normal", text="Tìm kiếm"))
 
         threading.Thread(target=work, daemon=True).start()
 
     def show_result(self, inputs, rows, seconds):
         self.records = build_records(inputs, rows)
-        self.missing = [r["input"] for r in self.records if not r["found"]]
-        found = len(inputs) - len(self.missing)
+        self.missing = [r["input"] for r in self.records if r["group"] == MISSING]
+        self.by_group = {}
+        for rec in self.records:
+            self.by_group.setdefault(rec["group"], []).append(rec)
+        # open the first 区分 that has rows
+        self.group = next((g for g in VIEWS if self.by_group.get(g)), MISSING)
         self.sort_state = (None, False)
-        self.filter.set(FILTERS[0])
+        self.update_view_buttons()
         self.render_table()
 
+        found = len(inputs) - len(self.missing)
         self.set_tile("input", str(len(inputs)))
         self.set_tile("found", str(found), f"{len(rows)} dòng dữ liệu", GREEN)
-        self.set_tile("missing", str(len(self.missing)), "bấm 'Copy mã thiếu'" if self.missing else " ",
+        self.set_tile("missing", str(len(self.missing)), "⧉ Copy mã thiếu" if self.missing else " ",
                       RED if self.missing else ("gray10", "gray95"))
+        self.tiles["missing"][1].configure(text_color=RED if self.missing else MUTED)
         self.set_tile("time", f"{seconds:.2f}s", datetime.now().strftime("lúc %H:%M:%S"))
         self.set_status("Xong." if not self.missing else f"Xong - {len(self.missing)} mã không có trong DB.", not self.missing)
 
+    def update_view_buttons(self):
+        """One segment per 区分, with its row count. その他 only shows up when such rows exist."""
+        groups = ["直送", "南港"] + ([OTHER] if self.by_group.get(OTHER) else []) + [MISSING]
+        self.view_labels = {}
+        for g in groups:
+            label = f"  {g}  {len(self.by_group.get(g, []))}  " if self.records else f"  {g}  "
+            self.view_labels[label] = g
+        self.views.configure(values=list(self.view_labels))
+        self.views.set(next(label for label, g in self.view_labels.items() if g == self.group))
+
+    def on_view_change(self, label):
+        self.group = self.view_labels.get(label, self.group)
+        self.sort_state = (None, False)
+        self.render_table()
+
     def render_table(self):
-        mode = self.filter.get()
-        self.shown = [r for r in self.records
-                      if mode == FILTERS[0] or r["found"] == (mode == FILTERS[1])]
+        self.shown = self.by_group.get(self.group, [])
+        headers = view_headers(self.group)
         arrows = {self.sort_state[0]: " ▼" if self.sort_state[1] else " ▲"}
+        new_view = self._rendered_group != self.group
         self.sheet.deselect("all", redraw=False)
-        self.sheet.set_sheet_data([record_cells(r) for r in self.shown], reset_col_positions=False, redraw=False)
-        self.sheet.headers([h + arrows.get(i, "") for i, h in enumerate(self.headers)], redraw=False)
+        self.sheet.headers([h + arrows.get(i, "") for i, h in enumerate(headers)], reset_col_positions=new_view, redraw=False)
+        self.sheet.set_sheet_data([view_cells(r) for r in self.shown], reset_col_positions=new_view, redraw=False)
         self.sheet.see(0, 0, redraw=False)
+        self._rendered_group = self.group
+        if new_view:
+            self.fit_columns()
         self.apply_highlights()
 
         if not self.records:
             self.show_empty("Dán 発注番号 bên trái rồi bấm Tìm kiếm")
         elif not self.shown:
-            self.show_empty("Không có dòng nào")
+            self.show_empty(f"Không có dòng {self.group} nào")
         else:
             self.empty.place_forget()
-        has_rows = "normal" if self.shown else "disabled"
-        self.btn_copy.configure(state=has_rows)
-        self.btn_export.configure(state=has_rows)
-        self.btn_missing.configure(state="normal" if self.missing else "disabled")
+        self.btn_copy.configure(state="normal" if self.shown else "disabled")
+        self.btn_export.configure(state="normal" if self.records else "disabled")
 
     def show_empty(self, text):
         self.empty.configure(text=text)
         self.empty.place(in_=self.sheet, relx=0.5, rely=0.55, anchor="center")
 
     def sort_by(self, col_idx):
-        if not self.records:
+        rows = self.by_group.get(self.group)
+        if not rows:
             return
         last, desc = self.sort_state
         desc = not desc if last == col_idx else False
         # empty cells always go to the bottom, whatever the direction
-        filled = [r for r in self.records if record_cells(r)[col_idx]]
-        empty = [r for r in self.records if not record_cells(r)[col_idx]]
-        filled.sort(key=lambda r: record_cells(r)[col_idx], reverse=desc)
-        self.records = filled + empty
+        filled = [r for r in rows if view_cells(r)[col_idx]]
+        empty = [r for r in rows if not view_cells(r)[col_idx]]
+        filled.sort(key=lambda r: view_cells(r)[col_idx], reverse=desc)
+        self.by_group[self.group] = filled + empty
         self.sort_state = (col_idx, desc)
         self.render_table()
 
     def reset_results(self):
-        self.records, self.missing, self.shown = [], [], []
+        self.records, self.missing, self.shown, self.by_group = [], [], [], {}
+        self.group = "直送"
         self.sort_state = (None, False)
         for key in self.tiles:
             self.set_tile(key, "–")
+        self.update_view_buttons()
         self.render_table()
 
     def clear(self):
@@ -643,18 +733,16 @@ class ScOrderSearchTab(ctk.CTkFrame):
         self.clipboard_append(text)
         self.set_status(f"Đã copy {what} - dán thẳng vào Excel được.", True)
 
-    def tsv(self, records):
-        clean = lambda v: v.replace("\t", " ").replace("\r", " ").replace("\n", " ")
-        lines = ["\t".join(self.headers)] + ["\t".join(clean(c) for c in record_cells(r)) for r in records]
-        return "\n".join(lines)
-
     def copy_shown(self):
-        self.to_clipboard(self.tsv(self.shown), f"{len(self.shown)} dòng")
+        clean = lambda v: v.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+        lines = ["\t".join(view_headers(self.group))] + ["\t".join(clean(c) for c in view_cells(r)) for r in self.shown]
+        self.to_clipboard("\n".join(lines), f"{len(self.shown)} dòng {self.group}")
 
     def copy_missing(self):
         self.to_clipboard("\n".join(self.missing), f"{len(self.missing)} mã không thấy")
 
     def export_excel(self):
+        """All 区分 in one file, one sheet each, every sheet with its own columns."""
         path = filedialog.asksaveasfilename(
             title="Lưu kết quả", defaultextension=".xlsx", filetypes=[("Excel Files", "*.xlsx")],
             initialfile=f"order_to_supplier_{datetime.now():%Y%m%d_%H%M}.xlsx")
@@ -662,30 +750,31 @@ class ScOrderSearchTab(ctk.CTkFrame):
             return
         try:
             import pandas as pd
-            data = []
-            for rec in self.shown:  # real date values so Excel can filter/sort them
-                if rec["found"]:
-                    values = [cell_text(v) if isinstance(v, (bytes, bytearray)) else v for v in rec["values"]]
-                else:
-                    values = [NOT_FOUND] + [None] * (len(COLUMNS) - 1)
-                data.append([rec["input"]] + values)
+            from openpyxl.styles import Font, PatternFill
             with pd.ExcelWriter(path, engine="openpyxl") as writer:
-                pd.DataFrame(data, columns=self.headers).to_excel(writer, sheet_name="result", index=False)
-                sheet = writer.sheets["result"]
-                for col in sheet.columns:
-                    sheet.column_dimensions[col[0].column_letter].width = 16
-                    for cell in col[1:]:
-                        if isinstance(cell.value, date):  # datetime is a date too
-                            v = cell.value
-                            has_time = isinstance(v, datetime) and (v.hour or v.minute or v.second)
-                            cell.number_format = "yyyy/mm/dd hh:mm" if has_time else "yyyy/mm/dd"
-                sheet.freeze_panes = "A2"
-                from openpyxl.styles import Font, PatternFill
-                key = sheet.cell(row=1, column=self.key_col + 1).column_letter
-                for cell in sheet[key]:
-                    cell.fill = PatternFill("solid", fgColor="FFF1C2")
-                sheet[f"{key}1"].fill = PatternFill("solid", fgColor="F59E0B")
-                sheet[f"{key}1"].font = Font(bold=True, color="FFFFFF")
+                for group in list(VIEWS) + [MISSING]:
+                    records = self.by_group.get(group)
+                    if not records:
+                        continue
+                    data = [[cell_text(v) if isinstance(v, (bytes, bytearray)) else v for v in view_values(r)]
+                            for r in records]
+                    pd.DataFrame(data, columns=view_headers(group)).to_excel(writer, sheet_name=group, index=False)
+                    sheet = writer.sheets[group]
+                    for col in sheet.columns:
+                        sheet.column_dimensions[col[0].column_letter].width = 16
+                        for cell in col[1:]:
+                            if isinstance(cell.value, date):  # datetime is a date too
+                                v = cell.value
+                                has_time = isinstance(v, datetime) and (v.hour or v.minute or v.second)
+                                cell.number_format = "yyyy/mm/dd hh:mm" if has_time else "yyyy/mm/dd"
+                    sheet.freeze_panes = "A2"
+                    key = key_column(group)
+                    if key is not None:
+                        letter = sheet.cell(row=1, column=key + 1).column_letter
+                        for cell in sheet[letter]:
+                            cell.fill = PatternFill("solid", fgColor="FFF1C2")
+                        sheet[f"{letter}1"].fill = PatternFill("solid", fgColor="F59E0B")
+                        sheet[f"{letter}1"].font = Font(bold=True, color="FFFFFF")
             self.set_status(f"Đã lưu: {path}", True)
         except Exception as exc:
             messagebox.showerror("Lỗi", f"Không lưu được file:\n{exc}")
