@@ -4,17 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>禁止チェッカー</title>
+  <link rel="stylesheet" href="../common/mac.css" />
   <link rel="stylesheet" href="css/popup.css" />
 </head>
 <body>
   <div class="container">
-    <header>
-      <h1>🚫 禁止チェッカー</h1>
-      <p class="subtitle">Check các sheet VN_* (Google Sheets hoặc file Excel/CSV)</p>
-    </header>
+    <p class="lead">Check từ cấm trong các sheet <b>VN_*</b> – Google Sheets đang mở hoặc file Excel/CSV.</p>
 
     <!-- ===== GOOGLE SHEETS MODE ===== -->
-    <section id="gsSection" class="gs-section">
+    <div class="section-title">Google Sheets</div>
+    <section id="gsSection" class="gs-section group">
       <div class="gs-status" id="gsStatus">
         <span class="dot"></span>
         <span id="gsStatusText">Đang kiểm tra tab hiện tại...</span>
@@ -23,19 +22,19 @@
         <p class="gs-title" id="gsTitle"></p>
         <p class="gs-sheets" id="gsSheetsList"></p>
       </div>
-      <button id="btnReadGs" class="btn btn-danger" disabled>
-        📊 Đọc các sheet VN_*
+      <button id="btnReadGs" class="btn primary large block" disabled>
+        Kiểm tra các sheet VN_*
       </button>
     </section>
 
-    <div class="divider"><span>hoặc upload file</span></div>
+    <div class="section-title">File Excel / CSV</div>
 
     <!-- ===== FILE UPLOAD MODE ===== -->
     <section class="upload-zone" id="dropZone">
       <div class="upload-icon">📁</div>
       <p>Kéo thả file Excel (.xlsx) hoặc CSV vào đây</p>
       <p class="or">hoặc</p>
-      <label class="btn btn-primary">
+      <label class="btn">
         Chọn file (có thể chọn nhiều)
         <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" multiple hidden />
       </label>
@@ -44,20 +43,20 @@
 
     <section id="fileList" class="file-list hidden"></section>
 
-    <section class="options">
-      <label class="checkbox">
-        <input type="checkbox" id="checkName" checked />
-        Kiểm tra cột <strong>商品名</strong>
+    <section class="options group">
+      <label class="group-row">
+        <span class="grow">Kiểm tra cột <strong>商品名</strong></span>
+        <input type="checkbox" class="switch" id="checkName" checked />
       </label>
-      <label class="checkbox">
-        <input type="checkbox" id="checkComment" checked />
-        Kiểm tra cột <strong>基本コメント</strong>
+      <label class="group-row">
+        <span class="grow">Kiểm tra cột <strong>基本コメント</strong></span>
+        <input type="checkbox" class="switch" id="checkComment" checked />
       </label>
     </section>
 
     <div class="actions">
-      <button id="btnScan" class="btn btn-danger" disabled>🔍 Bắt đầu kiểm tra (file)</button>
-      <button id="btnClear" class="btn btn-secondary" disabled>Xóa</button>
+      <button id="btnClear" class="btn" disabled>Xóa</button>
+      <button id="btnScan" class="btn primary" disabled>Kiểm tra file</button>
     </div>
 
     <section id="progress" class="progress hidden">
@@ -65,11 +64,11 @@
       <p id="progressText">Đang xử lý...</p>
     </section>
 
-    <section id="results" class="results hidden">
+    <section id="results" class="results group hidden">
       <h2>Kết quả</h2>
       <div id="summary" class="summary"></div>
       <div id="resultTable" class="result-table"></div>
-      <button id="btnDownload" class="btn btn-primary hidden">📥 Tải báo cáo CSV</button>
+      <button id="btnDownload" class="btn primary block hidden">Tải báo cáo CSV</button>
     </section>
   </div>
 

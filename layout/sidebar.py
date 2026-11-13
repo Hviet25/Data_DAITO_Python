@@ -2,6 +2,7 @@ import customtkinter as ctk
 from layout.general_tool import *
 from layout.task_tool import *
 from layout.unei_tool import *
+from layout.sc_tool import *
 
 def create_sidebar(app):
         app.logo_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent" )
@@ -26,22 +27,32 @@ def create_sidebar(app):
         app.unei_tools_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent")
         app.unei_tools_frame.grid(row=7, column=0, padx=22, sticky="ew")
         app.unei_tools_frame.grid_columnconfigure(0, weight=1)
-        
+
+        app.btn_sc = ctk.CTkButton(app.sidebar, text="◆  SC", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_sc_tools)
+        app.btn_sc.grid(row=8, column=0, padx=12, pady=3, sticky="ew")
+        app.sc_tools_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent")
+        app.sc_tools_frame.grid(row=9, column=0, padx=22, sticky="ew")
+        app.sc_tools_frame.grid_columnconfigure(0, weight=1)
+
         create_general_tool_button(app, "png", "1.  PNG → JPG", 0 )
         create_general_tool_button(app, "resize", "2.  598 × 598", 1 )
         create_general_tool_button(app, "missing", "3.  Count & Missing Images", 2 )
         create_general_tool_button(app, "copy", "4.  Copy Image", 3 )
         create_general_tool_button(app, "ocr", "5.  TIFF → PDF & Word", 4 )
 
-        create_task_tool_button(app, "keppin_hanbai", "1.  欠品・販売", 0 )
-        create_task_tool_button(app, "rakuten", "2.  Rakuten URL", 1)
+        create_task_tool_button(app, "idaten", "1.  Idaten Tool", 0 )
+        create_task_tool_button(app, "keppin_hanbai", "2.  欠品・販売", 1 )
+        create_task_tool_button(app, "rakuten", "3.  Rakuten URL", 2)
 
         create_unei_tool_button(app, "no6", "1.  No6.Unei", 0)
         create_unei_tool_button(app, "no19", "2.  No19.Unei", 1)
 
+        create_sc_tool_button(app, "order_supplier", "1.  Order to Supplier", 0)
+
         app.general_tools_frame.grid_remove()
         app.task_tools_frame.grid_remove()
         app.unei_tools_frame.grid_remove()
+        app.sc_tools_frame.grid_remove()
 
         app.bottom_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent" )
         app.bottom_frame.grid(row=11, column=0, padx=15, pady=15, sticky="sew" )

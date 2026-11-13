@@ -20,6 +20,8 @@ def create_pages(app):
         app.pages["general"] = app.general_page
         app.pages["task"] = app.task_page
         app.pages["unei"] = app.unei_page
+        app.sc_page = ctk.CTkFrame(app.main_container, fg_color="transparent")
+        app.pages["sc"] = app.sc_page
 
         for page in app.pages.values():
             page.grid( row=0, column=0, sticky="nsew")
@@ -35,3 +37,6 @@ def hide_all_pages(app):
 
         if hasattr(app, "unei_page"):
             app.unei_page.grid_remove()
+
+        if hasattr(app, "sc_page"):
+            app.sc_page.grid_remove()

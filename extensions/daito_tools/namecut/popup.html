@@ -4,25 +4,27 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Name Cutter</title>
+  <link rel="stylesheet" href="../common/mac.css" />
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
   <main>
-    <header>
-      <h1>✂️ Name Cutter</h1>
-      <p class="muted">Tách màu ở mọi tên · chỉ cắt tên còn &gt; <b id="limitText">50</b> ký tự (cắt theo từ, không cắt đôi chữ).</p>
-    </header>
+    <p class="lead">Tách màu ở mọi tên · chỉ cắt tên còn &gt; <b id="limitText">50</b> ký tự (cắt theo từ, không cắt đôi chữ).</p>
 
-    <label for="input" class="lbl">Dán cột tên sản phẩm (mỗi dòng 1 tên)</label>
-    <textarea id="input" spellcheck="false" placeholder="ノートパソコン 15.6インチ Windows 11 Home Core i5 16GB SSD 512GB ダークグレー ..."></textarea>
-
-    <div class="row">
-      <button id="process" class="btn primary">Process</button>
-      <label class="opt"><input type="checkbox" id="onlyLong" checked> Chỉ hiện dòng có thay đổi</label>
-      <label class="opt"><input type="checkbox" id="withHeader"> Kèm dòng tiêu đề khi copy</label>
+    <div class="field">
+      <label for="input" class="lbl">Cột tên sản phẩm · mỗi dòng 1 tên</label>
+      <textarea id="input" spellcheck="false" placeholder="ノートパソコン 15.6インチ Windows 11 Home Core i5 16GB SSD 512GB ダークグレー ..."></textarea>
     </div>
 
-    <div id="status" class="status">Kết quả 3 cột: New Name · Cut Part · Color (TSV, dán thẳng vào Excel/Sheets).</div>
+    <div class="group options">
+      <label class="group-row"><span class="grow">Chỉ hiện dòng có thay đổi</span><input type="checkbox" class="switch" id="onlyLong" checked></label>
+      <label class="group-row"><span class="grow">Kèm dòng tiêu đề khi copy</span><input type="checkbox" class="switch" id="withHeader"></label>
+    </div>
+
+    <div class="row">
+      <div id="status" class="status grow">Kết quả 3 cột: New Name · Cut Part · Color (TSV, dán thẳng vào Excel/Sheets).</div>
+      <button id="process" class="btn primary large">Process</button>
+    </div>
 
     <section id="result" class="hidden">
       <div class="tablewrap">
@@ -35,7 +37,7 @@
       </div>
       <div class="row">
         <span id="count" class="muted grow"></span>
-        <button id="copy" class="btn primary">Copy Result</button>
+        <button id="copy" class="btn">Copy Result</button>
       </div>
     </section>
   </main>

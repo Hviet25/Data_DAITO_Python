@@ -6,6 +6,7 @@ from layout.sidebar import create_sidebar
 from layout.general_tool import *
 from layout.task_tool import *
 from layout.unei_tool import *
+from layout.sc_tool import *
 
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
@@ -24,19 +25,23 @@ class App(ctk.CTk):
         self.current_general_tool = "png"
         self.current_task_tool = "keppin_hanbai"
         self.current_unei_tool = "no6"
+        self.current_sc_tool = "order_supplier"
 
         self.general_tools_open = False
         self.task_tools_open = False
         self.unei_tools_open = False
+        self.sc_tools_open = False
 
         self.pages = {}
         self.general_tools = {}
         self.task_tools = {}
         self.unei_tools = {}
+        self.sc_tools = {}
 
         self.general_tool_buttons = {}
         self.task_tool_buttons = {}
         self.unei_tool_buttons = {}
+        self.sc_tool_buttons = {}
 
         create_main_layout(self)
         create_pages(self)
@@ -45,6 +50,7 @@ class App(ctk.CTk):
         create_general_tools(self)
         create_task_tools(self)
         create_unei_tools(self)
+        create_sc_tools(self)
 
         self.toggle_general_tools()
 
@@ -62,6 +68,10 @@ class App(ctk.CTk):
             self.unei_page.grid(row=0, column=0, sticky="nsew")
             self.current_page = "unei"
             self.show_unei_tool(self.current_unei_tool)
+        elif page_name == "sc":
+            self.sc_page.grid(row=0, column=0, sticky="nsew")
+            self.current_page = "sc"
+            self.show_sc_tool(self.current_sc_tool)
         else:
             return
         self.update_sidebar_buttons(page_name)
@@ -99,6 +109,17 @@ class App(ctk.CTk):
             return
         set_active_unei_tool(self, tool_name)
 
+    def show_sc_tool(self, tool_name):
+        if tool_name not in self.sc_tools:
+            return
+        self.current_sc_tool = tool_name
+        hide_sc_tools(self)
+        self.sc_tools[tool_name].grid(row=0, column=0, sticky="nsew" )
+        if self.current_page != "sc":
+            self.show_page("sc")
+            return
+        set_active_sc_tool(self, tool_name)
+
     def toggle_general_tools(self):
         if self.general_tools_open:
             self.general_tools_frame.grid_remove()
@@ -110,6 +131,9 @@ class App(ctk.CTk):
 
         self.unei_tools_frame.grid_remove()
         self.unei_tools_open = False
+
+        self.sc_tools_frame.grid_remove()
+        self.sc_tools_open = False
 
         self.general_tools_frame.grid()
         self.general_tools_open = True
@@ -129,6 +153,9 @@ class App(ctk.CTk):
         self.unei_tools_frame.grid_remove()
         self.unei_tools_open = False
 
+        self.sc_tools_frame.grid_remove()
+        self.sc_tools_open = False
+
         self.task_tools_frame.grid()
         self.task_tools_open = True
 
@@ -147,17 +174,42 @@ class App(ctk.CTk):
         self.task_tools_frame.grid_remove()
         self.task_tools_open = False
 
+        self.sc_tools_frame.grid_remove()
+        self.sc_tools_open = False
+
         self.unei_tools_frame.grid()
         self.unei_tools_open = True
 
         self.show_page("unei")
         set_active_unei_tool(self, self.current_unei_tool)
 
+    def toggle_sc_tools(self):
+        if self.sc_tools_open:
+            self.sc_tools_frame.grid_remove()
+            self.sc_tools_open = False
+            return
+
+        self.general_tools_frame.grid_remove()
+        self.general_tools_open = False
+
+        self.task_tools_frame.grid_remove()
+        self.task_tools_open = False
+
+        self.unei_tools_frame.grid_remove()
+        self.unei_tools_open = False
+
+        self.sc_tools_frame.grid()
+        self.sc_tools_open = True
+
+        self.show_page("sc")
+        set_active_sc_tool(self, self.current_sc_tool)
+
     def update_sidebar_buttons(self, active):
         buttons = {
             "general": self.btn_general,
             "task": self.btn_task,
-            "unei": self.btn_unei
+            "unei": self.btn_unei,
+            "sc": self.btn_sc
         }
 
         for name, button in buttons.items():

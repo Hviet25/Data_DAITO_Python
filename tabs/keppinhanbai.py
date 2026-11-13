@@ -36,14 +36,14 @@ class KeppinHanbaiTab(ctk.CTkFrame):
             "operations": {
                 "欠品": {
                     "mode": "stock",
-                    "stock_column": "在庫数",
+                    "stock_column": "数量",
                     "condition": "zero",
                     "target_status": "欠品",
                     "output_prefix": "keppin",
                 },
                 "販売": {
                     "mode": "stock",
-                    "stock_column": "在庫数",
+                    "stock_column": "数量",
                     "condition": "nonzero",
                     "target_status": "販売",
                     "output_prefix": "hanbai",

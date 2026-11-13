@@ -43,13 +43,9 @@ async function closeSubtitleWindow() {
 function injectStyles() {
   const style = document.createElement("style");
   style.textContent = `
-    .btn.subtitleBtn {
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(52, 211, 153, 0.35);
-      color: #6ee7b7;
-    }
-    .btn.subtitleBtn:hover { background: rgba(16, 185, 129, 0.2); transform: translateY(-1px); }
-    .btn.subtitleBtn.on { background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn.subtitleBtn { background: var(--green-soft); color: var(--green-text); box-shadow: none; }
+    .btn.subtitleBtn:hover:not(:disabled) { background: var(--green-soft); filter: brightness(0.97); }
+    .btn.subtitleBtn.on { background: var(--red-soft); color: var(--red-text); }
   `;
   document.head.appendChild(style);
 }
@@ -60,7 +56,7 @@ async function initLauncher() {
   injectStyles();
 
   const elBtn = document.createElement("button");
-  elBtn.className = "btn subtitleBtn";
+  elBtn.className = "btn large block subtitleBtn";
   elBtn.title = "Nói tiếng Việt, hiện phụ đề tiếng Nhật trong cửa sổ riêng";
   const elLabel = document.createElement("span");
   elBtn.append("🎙️", elLabel);

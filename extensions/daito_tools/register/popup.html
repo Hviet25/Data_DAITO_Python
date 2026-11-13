@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Macaron Register</title>
+    <link rel="stylesheet" href="../common/mac.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <p class="lead">
+        Sheet <b>VN_</b> → lọc <b>MEMO</b> (đăng ký mới / đăng ký giá) → 7 file template Macaron.
+      </p>
+
+      <div>
+        <div class="group">
+          <div class="group-row">
+            <label for="sheet">Sheet dữ liệu</label>
+            <div class="control">
+              <select id="sheet" disabled>
+                <option>Đang đọc danh sách sheet…</option>
+              </select>
+            </div>
+          </div>
+          <div class="group-row">
+            <label for="name">Tên file</label>
+            <div class="control">
+              <input id="name" type="text" spellcheck="false" placeholder="Tên spreadsheet" />
+            </div>
+          </div>
+        </div>
+        <p id="sheetNote" class="footnote"></p>
+      </div>
+
+      <div class="row actions">
+        <span class="spacer"></span>
+        <button id="open" class="btn hidden">📂 Mở thư mục</button>
+        <button id="run" class="btn primary large" disabled>Tạo file template</button>
+      </div>
+
+      <div id="status" class="status hidden"></div>
+
+      <section id="setup" class="status error hidden">
+        <div>
+          <b>Lần đầu dùng trên máy này:</b> double-click
+          <code>extensions\macaron_register\install.bat</code> (chỉ 1 lần), rồi bấm lại icon.
+          <div class="row small">
+            ID extension: <code id="extId"></code>
+            <button id="copyId" class="btn tiny">Copy</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="result" class="hidden">
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Template</th>
+                <th>Nguồn</th>
+                <th>Dòng</th>
+                <th>File</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <p id="missing" class="footnote hidden"></p>
+      </section>
+    </main>
+    <script src="popup.js"></script>
+    <script src="../common/back.js"></script>
+  </body>
+</html>

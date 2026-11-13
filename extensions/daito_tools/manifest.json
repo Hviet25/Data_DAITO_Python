@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "DAITO Tools",
-  "version": "1.3.0",
-  "description": "Bộ công cụ DAITO: 禁止チェッカー, Meeting Translator, IDATEN Helper, Macaron, Name Cutter – gộp trong một extension.",
+  "version": "1.4.0",
+  "description": "Bộ công cụ DAITO: 禁止チェッカー, Meeting Translator, IDATEN Helper, Macaron, Macaron Register, Name Cutter – gộp trong một extension.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -17,7 +17,7 @@
       "128": "icons/icon128.png"
     }
   },
-  "permissions": ["activeTab", "scripting", "tabs", "storage", "downloads"],
+  "permissions": ["activeTab", "scripting", "tabs", "storage", "downloads", "nativeMessaging"],
   "host_permissions": [
     "https://www.idaten.ne.jp/*",
     "https://*.idaten.ne.jp/*",

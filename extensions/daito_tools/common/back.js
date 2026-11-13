@@ -1,15 +1,34 @@
-// Thanh "← Tất cả công cụ" ở đầu popup của từng công cụ, để quay về menu DAITO Tools.
+// macOS-style toolbar at the top of every tool popup: "‹ Công cụ" back to the DAITO Tools menu
+// + the tool name (from <title>). Styles: .mac-toolbar in common/mac.css.
 (() => {
   const bar = document.createElement('div');
-  bar.style.cssText =
-    'display:flex;align-items:center;padding:6px 10px;background:#1f2937;' +
-    'font:600 12px/1.2 "Segoe UI",Arial,sans-serif;position:relative;z-index:9999;';
-  const link = document.createElement('a');
-  link.href = chrome.runtime.getURL('hub/hub.html');
-  link.textContent = '← Tất cả công cụ';
-  link.style.cssText = 'color:#e5e7eb;text-decoration:none;cursor:pointer;';
-  link.addEventListener('mouseenter', () => (link.style.color = '#ffffff'));
-  link.addEventListener('mouseleave', () => (link.style.color = '#e5e7eb'));
-  bar.appendChild(link);
+  bar.className = 'mac-toolbar';
+
+  const back = document.createElement('button');
+  back.className = 'mac-back';
+  back.type = 'button';
+  back.title = 'Quay về danh sách công cụ (Esc)';
+  back.innerHTML =
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" ' +
+    'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  back.append('Công cụ');
+  const goHub = () => (location.href = chrome.runtime.getURL('hub/hub.html'));
+  back.addEventListener('click', goHub);
+
+  const title = document.createElement('span');
+  title.className = 'mac-title';
+  title.textContent = document.title;
+
+  bar.append(back, title, document.createElement('span'));
   document.body.prepend(bar);
+
+  // Esc goes back to the menu unless the user is typing in a field.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
+      document.activeElement.blur();
+      return;
+    }
+    goHub();
+  });
 })();

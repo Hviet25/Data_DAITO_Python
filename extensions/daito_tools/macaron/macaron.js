@@ -22,7 +22,17 @@
 
   // A table counts as a product table when its header has one of these words
   // (or it has td.product_img_num cells).
-  const KNOWN_HEADS = [HEAD_JAN, HEAD_MAKER, "商品コード", "商品名", "品番", "型番", "発注", "マカロン", "コード"];
+  const KNOWN_HEADS = [
+    HEAD_JAN,
+    HEAD_MAKER,
+    "商品コード",
+    "商品名",
+    "品番",
+    "型番",
+    "発注",
+    "マカロン",
+    "コード",
+  ];
   const MIN_TOKEN = 4; // parts of a cell shorter than this are not indexed (avoid matching "1", "OK"...)
 
   // Result columns. `filter: true` → Excel-style filter in the header.
@@ -34,7 +44,13 @@
     { key: "maker", label: "メーカー名", tsv: "Manufacturer", filter: true },
     { key: "image", label: "Hình", tsv: "Image Status", filter: true },
     { key: "matchCol", label: "Khớp cột", tsv: "Matched Column", filter: true },
-    { key: "jan", label: "JAN (trang)", tsv: "JAN Code", filter: true, mono: true },
+    {
+      key: "jan",
+      label: "JAN (trang)",
+      tsv: "JAN Code",
+      filter: true,
+      mono: true,
+    },
   ];
 
   const clean = (s) =>
@@ -98,7 +114,10 @@
   function cellValues(cell) {
     const vals = [cell.textContent];
     for (const el of cell.querySelectorAll("input, textarea")) {
-      if (!/^(hidden|checkbox|radio|button|submit|image)$/i.test(el.type) && el.value)
+      if (
+        !/^(hidden|checkbox|radio|button|submit|image)$/i.test(el.type) &&
+        el.value
+      )
         vals.push(el.value);
     }
     return vals;
@@ -127,7 +146,9 @@
         if (table.closest("#" + ROOT_ID)) continue;
         const header = findHeaderRow(table);
         if (!header && !table.querySelector("td." + IMG_CELL_CLASS)) continue;
-        const labels = header ? [...header.cells].map((c) => clean(cellText(c))) : [];
+        const labels = header
+          ? [...header.cells].map((c) => clean(cellText(c)))
+          : [];
         const idx = (label) => (header ? colIndex(header, label) : -1);
         const janIdx = idx(HEAD_JAN);
         const makerIdx = idx(HEAD_MAKER);
@@ -135,11 +156,17 @@
         let rowsHere = 0;
 
         for (const row of table.rows) {
-          if (row === header || (row.querySelector("th") && !row.querySelector("td"))) continue;
+          if (
+            row === header ||
+            (row.querySelector("th") && !row.querySelector("td"))
+          )
+            continue;
           const cells = [...row.cells];
-          const text = (i) => (i >= 0 && cells[i] ? clean(cells[i].textContent) : "");
+          const text = (i) =>
+            i >= 0 && cells[i] ? clean(cells[i].textContent) : "";
           const imgCell =
-            row.querySelector("td." + IMG_CELL_CLASS) || (imgIdx >= 0 ? cells[imgIdx] : null);
+            row.querySelector("td." + IMG_CELL_CLASS) ||
+            (imgIdx >= 0 ? cells[imgIdx] : null);
           const product = {
             jan: text(janIdx),
             maker: text(makerIdx),
@@ -156,8 +183,12 @@
               indexed = true;
               add(index.exact, full, hit);
               add(index.loose, looseKey(raw), hit);
-              for (const part of String(raw).normalize("NFKC").toUpperCase().split(/[\s/,、;|]+/)) {
-                if (part.length >= MIN_TOKEN && part !== full) add(index.token, part, hit);
+              for (const part of String(raw)
+                .normalize("NFKC")
+                .toUpperCase()
+                .split(/[\s/,、;|]+/)) {
+                if (part.length >= MIN_TOKEN && part !== full)
+                  add(index.token, part, hit);
               }
             }
           });
@@ -352,7 +383,7 @@
     <div class="panel" id="panel">
       <header id="drag"><b>Macaron Mapping</b><button class="x" id="close" title="Đóng">×</button></header>
       <div class="body">
-        <label class="lbl" for="jans">Dán mã cần tìm – mỗi dòng 1 sản phẩm (JAN, 商品コード, マカロンコード, 発注コード… mã nào cũng được)</label>
+        <label class="lbl" for="jans">Dán mã cần tìm </label>
         <textarea id="jans" spellcheck="false" placeholder="4901234567890&#10;ABC-12345&#10;MC0001234&#10;... (dán nhiều cột từ Excel cũng được: khớp cột nào lấy cột đó)"></textarea>
         <button class="btn primary" id="run">Run Mapping</button>
         <div class="status" id="status">Tìm sản phẩm trên hệ thống trước, rồi dán danh sách mã và bấm Run Mapping. Mã được so với MỌI cột của bảng.</div>

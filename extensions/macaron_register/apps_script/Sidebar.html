@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body { font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #1f2937; margin: 0; padding: 12px; }
+    h2 { font-size: 15px; margin: 0 0 4px; }
+    .muted { color: #6b7280; font-size: 12px; }
+    .box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; margin: 8px 0; background: #fff; white-space: pre-line; }
+    .good { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+    .error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    button { border: 1px solid #0d9488; background: #0d9488; color: #fff; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; width: 100%; }
+    button:disabled { opacity: .5; cursor: default; }
+    ul { list-style: none; padding: 0; margin: 8px 0; }
+    li { padding: 6px 0; border-bottom: 1px solid #f3f4f6; font-size: 12px; }
+    li .lbl { font-weight: 600; }
+    li a { color: #0d9488; word-break: break-all; }
+    li.skipped { color: #9ca3af; }
+    li.err { color: #991b1b; }
+  </style>
+</head>
+<body>
+  <h2>📦 Macaron Register</h2>
+  <p class="muted">Sheet VN_ → lọc MEMO → 7 file template Macaron.</p>
+
+  <div id="summary" class="box">Đang đọc sheet…</div>
+  <button id="run" disabled>Tạo & tải file</button>
+  <div id="status" class="box" style="display:none"></div>
+  <ul id="files"></ul>
+  <p id="missing" class="muted"></p>
+
+  <script>
+    var $ = function (id) { return document.getElementById(id); };
+    var lastResult = null;
+
+    function show(el, text, kind) {
+      el.style.display = '';
+      el.textContent = text;
+      el.className = 'box' + (kind ? ' ' + kind : '');
+    }
+
+    function loadSummary() {
+      google.script.run
+        .withSuccessHandler(function (s) {
+          show($('summary'),
+            'File: ' + s.spreadsheetName + '\nSheet: ' + s.sheetName + ' (header dòng ' + s.headerRow + ')\n' +
+            s.totalRows + ' dòng · đăng ký mới: ' + s.newCount + ' · đăng ký giá: ' + s.priceCount +
+            (s.isVn ? '' : '\n⚠ Không thấy sheet bắt đầu bằng VN_ – dùng sheet đang mở.'));
+          $('run').disabled = !(s.newCount + s.priceCount);
+        })
+        .withFailureHandler(function (e) { show($('summary'), e.message, 'error'); })
+        .getSummary();
+    }
+
+    function download(item) {
+      var bin = atob(item.base64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      }));
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = item.file;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    }
+
+    function render(r) {
+      var ul = $('files');
+      ul.innerHTML = '';
+      r.files.forEach(function (f) {
+        var li = document.createElement('li');
+        var lbl = document.createElement('span');
+        lbl.className = 'lbl';
+        lbl.textContent = f.label + ' – ' + f.rows + ' dòng: ';
+        li.appendChild(lbl);
+        if (f.status === 'ok') {
+          var a = document.createElement('a');
+          a.href = '#';
+          a.textContent = f.file;
+          a.onclick = function (ev) { ev.preventDefault(); download(f); };
+          li.appendChild(a);
+        } else {
+          li.className = f.status === 'skipped' ? 'skipped' : 'err';
+          li.appendChild(document.createTextNode(f.status === 'skipped' ? 'bỏ qua' : 'Lỗi: ' + f.message));
+        }
+        ul.appendChild(li);
+      });
+      $('missing').textContent = r.missingColumns.length
+        ? 'Cột không có trong sheet (để trống): ' + r.missingColumns.join(', ') : '';
+    }
+
+    $('run').onclick = function () {
+      $('run').disabled = true;
+      $('files').innerHTML = '';
+      show($('status'), 'Đang tạo file…');
+      google.script.run
+        .withSuccessHandler(function (r) {
+          lastResult = r;
+          var ok = r.files.filter(function (f) { return f.status === 'ok'; });
+          var errors = r.files.filter(function (f) { return f.status === 'error'; }).length;
+          show($('status'),
+            'Đã tạo ' + ok.length + ' file trong ' + r.seconds + 's.\n' +
+            'Nếu Chrome hỏi "tải nhiều file" → chọn Allow. Có thể bấm từng tên file để tải lại.',
+            errors ? 'error' : 'good');
+          render(r);
+          ok.forEach(function (f, i) { setTimeout(function () { download(f); }, i * 400); });
+          $('run').disabled = false;
+        })
+        .withFailureHandler(function (e) {
+          show($('status'), e.message, 'error');
+          $('run').disabled = false;
+        })
+        .generateTemplates();
+    };
+
+    loadSummary();
+  </script>
+</body>
+</html>

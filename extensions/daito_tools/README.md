@@ -8,6 +8,7 @@ Gộp tất cả extension của team vào **một** extension. Bấm icon **D**
 | 🎙️ Meeting Translator | Google Meet | Bấm trong menu → mở popup công cụ |
 | 🖼️ IDATEN Helper | idaten.ne.jp, Google Sheets | Bấm trong menu → bật/tắt panel trên trang |
 | 🧁 Macaron | Hệ thống nội bộ (trang có bảng sản phẩm) | Bấm trong menu → dán mã bất kỳ (JAN, 商品コード, マカロンコード, 発注コード…) → Run Mapping → bảng có lọc, copy TSV |
+| Ⓜ️ Macaron Register | Google Sheets (sheet `VN_…` có cột `MEMO`) | Bấm trong menu → **Tạo file template** → 7 file template Macaron lưu vào `Downloads\macaron_register\{tên}\`. Cài 1 lần: `extensions/macaron_register/install.bat` (xem README trong đó) |
 | ✂️ Name Cutter | Bất kỳ đâu (dán cột tên) | Bấm trong menu → dán tên → Process → New Name · Cut Part · Color (TSV); tách màu ở mọi tên, chỉ cắt tên > 50 ký tự |
 
 - Công cụ hợp với trang đang mở được đánh dấu **Trang này**.
@@ -35,6 +36,7 @@ daito_tools/
 ├── meeting/             # Meeting Translator
 ├── idaten/              # IDATEN Helper
 ├── macaron/             # Macaron (inject theo yêu cầu, không có content script)
+├── register/            # Macaron Register (popup; Python qua native messaging ../macaron_register/host)
 └── namecut/             # Name Cutter (popup; danh sách màu ở đầu namecut/popup.js)
 ```
 

@@ -31,12 +31,15 @@ if errorlevel 1 (
   exit /b 1
 )
 
-"myenv\Scripts\python.exe" -c "import cv2, numpy, onnxruntime, docx, reportlab, customtkinter, PIL, pandas, openpyxl, requests; print('[OK] Libraries')"
+"myenv\Scripts\python.exe" -c "import cv2, numpy, onnxruntime, docx, reportlab, customtkinter, PIL, pandas, openpyxl, requests, selenium, pymysql, tksheet; print('[OK] Libraries')"
 if errorlevel 1 (
   echo [X] A library does not load - see the error above.
   pause
   exit /b 1
 )
+
+rem Lets the DAITO Tools button "Macaron Register" start Python by itself (Chrome native messaging).
+"myenv\Scripts\python.exe" extensions\macaron_register\host\install.py
 
 set "MISSING="
 for %%F in (PP-OCRv6_det_small.onnx PP-OCRv6_rec_small.onnx) do if not exist "driver\ocr_models\%%F" set "MISSING=1"

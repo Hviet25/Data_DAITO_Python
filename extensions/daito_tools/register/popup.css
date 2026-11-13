@@ -1,0 +1,14 @@
+body { width: 520px; }
+
+main { padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.group-row > label:first-child { min-width: 104px; }
+.actions { gap: 8px; }
+.row.small { margin-top: 6px; gap: 6px; font-size: 11.5px; }
+#setup { white-space: normal; line-height: 1.6; }
+
+#result { display: flex; flex-direction: column; gap: 4px; }
+.tablewrap { max-height: 280px; }
+td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.file { word-break: break-all; color: var(--label-2); font-size: 11.5px; }
+tr.skipped td { color: var(--label-3); }
+tr.error td { color: var(--red-text); }

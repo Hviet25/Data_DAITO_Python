@@ -1,26 +1,36 @@
 <!doctype html>
 <html lang="vi">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DAITO Tools</title>
-  <link rel="stylesheet" href="hub.css" />
-</head>
-<body>
-  <header>
-    <img src="../icons/icon48.png" alt="" width="28" height="28" />
-    <div>
-      <h1>DAITO Tools</h1>
-      <p id="version" class="muted"></p>
-    </div>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DAITO Tools</title>
+    <link rel="stylesheet" href="../common/mac.css" />
+    <link rel="stylesheet" href="hub.css" />
+  </head>
+  <body>
+    <header class="hub-head">
+      <img src="../icons/icon48.png" alt="" class="app-icon" />
+      <div class="grow">
+        <h1>DAITO Tools</h1>
+        <p id="version" class="muted"></p>
+      </div>
+    </header>
 
-  <main id="tools"></main>
+    <label class="search">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input id="search" type="search" placeholder="Tìm công cụ" autocomplete="off" spellcheck="false" />
+    </label>
 
-  <p id="status" class="status hidden"></p>
+    <main id="tools"></main>
 
-  <footer class="muted">Công cụ phù hợp với trang đang mở được đánh dấu <span class="tag">Trang này</span></footer>
+    <p id="status" class="status error hidden"></p>
 
-  <script src="hub.js"></script>
-</body>
+    <footer class="muted">
+      <span><kbd>↑</kbd><kbd>↓</kbd> chọn</span>
+      <span><kbd>↵</kbd> mở</span>
+      <span><kbd>Esc</kbd> quay lại</span>
+    </footer>
+
+    <script src="hub.js"></script>
+  </body>
 </html>
