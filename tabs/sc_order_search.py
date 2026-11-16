@@ -1,14 +1,15 @@
 """SC - Order to Supplier search.
 
-Paste many 発注番号 (order_code) -> query hrnb.dt_order_to_supplier -> show the dates in a table
-(copy to clipboard / export to Excel).
+Paste many 発注番号 (order_code) -> look them up -> show the dates in a table (copy / export to Excel).
 
-One query (dt_order_to_supplier joined with dt_order_product_detail) fetches every date column plus
-delivery_type; the rows are then split by delivery_type, and each 区分 (直送 = 2, 南港 = 3) is shown with
-only its own columns. See DELIVERY_TYPES / VIEWS below.
+Each search runs, on one connection:
+  1. edi.t_order_direct (+ edi.t_delivery for 出荷日)          -> found here = 直送
+  2. edi.t_order + edi.t_order_detail, for the codes NOT found in 1 -> 配送区分 = t_order.delivery
+  3. hrnb.dt_order_to_supplier for the codes found in 2 -> 出荷期限 (shipment_date_period) + 南港予定日 (arrival_date)
+Each group is shown with only its own columns. See the SQL and VIEWS below.
 
-JP data has an extra "0" at the end of the code: a 10-character code ending in "0" is trimmed to
-9 characters before querying. 9-character codes are used as they are.
+edi.* uses the code exactly as pasted. hrnb.* keeps codes without the JP trailing "0": a 10-character
+code ending in "0" is trimmed to 9 characters for query 3 only.
 
 Security
 - No credentials in the code or the repo. Settings are saved per Windows user in
@@ -39,39 +40,39 @@ try:
 except ImportError:  # shown in the UI instead of crashing the whole app
     pymysql = None
 
-TABLE = "hrnb.dt_order_to_supplier"            # alias os - the dates
-DETAIL_TABLE = "hrnb.dt_order_product_detail"   # alias od - delivery_type
-CODE_COLUMN = "order_code"
-TYPE_COLUMN = "delivery_type"
-# (table alias, column): everything any 区分 needs - fetched in ONE query, then split by delivery_type
-SQL_COLUMNS = [("os", "order_code"), ("od", "delivery_type"), ("os", "order_date"), ("os", "shipment_date_period"),
-               ("os", "edi_delivery_date"), ("os", "arrival_date"), ("os", "arrival_date_plan")]
-SELECT_COLUMNS = [col for _, col in SQL_COLUMNS]
-# DISTINCT: an order has one detail row per product -> without it the same order would repeat.
-# LEFT JOIN: an order with no detail row still shows (in その他) instead of looking "not found".
-BASE_SQL = (f"SELECT DISTINCT {', '.join(f'{t}.{c}' for t, c in SQL_COLUMNS)} "
-            f"FROM {TABLE} os LEFT JOIN {DETAIL_TABLE} od ON od.{CODE_COLUMN} = os.{CODE_COLUMN}")
+# {} is replaced by the "%s, %s, ..." placeholders - the codes themselves are always query parameters.
+# DISTINCT: detail tables have one row per product -> without it the same order would repeat.
+# LEFT JOIN: an order whose delivery/detail row is missing still shows (with empty dates).
+# 1. 直送
+DIRECT_SQL = ("SELECT DISTINCT od.order_code, od.order_date, od.shipment_date_period, od.shipment_date_plan, d.shipment_date "
+              "FROM edi.t_order_direct od LEFT JOIN edi.t_delivery d ON d.t_delivery_id = od.t_delivery_id "
+              "WHERE od.order_code IN ({})")
+DIRECT_COLUMNS = ["order_code", "order_date", "shipment_date_period", "shipment_date_plan", "shipment_date"]
+# 2. everything else (南港, ...)
+ORDER_SQL = ("SELECT DISTINCT o.order_code, o.delivery, o.order_date, dt.shipment_date_plan, "
+             "dt.shipment_date FROM edi.t_order o LEFT JOIN edi.t_order_detail dt ON dt.order_code = o.order_code "
+             "WHERE o.order_code IN ({})")
+ORDER_COLUMNS = ["order_code", "delivery", "order_date", "shipment_date_plan", "shipment_date"]
+# 3. 出荷期限 + 南港予定日 for the orders of 2 - hrnb codes have no trailing "0" (see db_code)
+NANKO_SQL = ("SELECT DISTINCT order_code, shipment_date_period, arrival_date FROM hrnb.dt_order_to_supplier "
+             "WHERE order_code IN ({})")
+NANKO_COLUMNS = ["order_code", "shipment_date_period", "arrival_date"]
+TABLES = "edi.t_order_direct, edi.t_delivery, edi.t_order, edi.t_order_detail, hrnb.dt_order_to_supplier"
 
-# delivery_type -> 区分
-DELIVERY_TYPES = {2: "直送", 3: "南港"}
-OTHER = "その他"      # a delivery_type not listed above (or no detail row) - shown with every column
-MISSING = "該当なし"  # code not in the DB
-NO_DETAIL = "明細なし"  # 配送区分 text when the order has no row in dt_order_product_detail
+DIRECT = "直送"       # found in edi.t_order_direct
+NANKO = "南港・他"    # found in edi.t_order - its 配送区分 is t_order.delivery
+MISSING = "該当なし"  # found nowhere
 
-# columns shown for each 区分: (DB column, header)
+# columns shown for each group: (row key, header)
 VIEWS = {
-    "直送": [("order_code", "発注番号"), ("delivery_type", "配送区分"), ("order_date", "受注日"),
-            ("shipment_date_period", "出荷期限"), ("edi_delivery_date", "出荷予定日"), ("arrival_date", "出荷日")],
-    "南港": [("order_code", "発注番号"), ("delivery_type", "配送区分"), ("order_date", "受注日"),
-            ("shipment_date_period", "出荷期限"), ("edi_delivery_date", "出荷予定日"), ("arrival_date", "出荷完了日"),
-            ("arrival_date_plan", "南港予定日")],
-    OTHER: [("order_code", "発注番号"), ("delivery_type", "配送区分"), ("order_date", "受注日"),
-            ("shipment_date_period", "出荷期限"), ("edi_delivery_date", "出荷予定日"), ("arrival_date", "出荷日"),
-            ("arrival_date_plan", "南港予定日")],
+    DIRECT: [("order_code", "発注番号"), ("delivery", "配送区分"), ("order_date", "受注日"),
+             ("shipment_date_period", "出荷期限"), ("shipment_date_plan", "出荷予定日"), ("shipment_date", "出荷日")],
+    NANKO: [("order_code", "発注番号"), ("delivery", "配送区分"), ("order_date", "受注日"),
+            ("shipment_date_period", "出荷期限"), ("shipment_date_plan", "出荷予定日"), ("shipment_date", "出荷完了日"),
+            ("nanko_date", "南港予定日")],
 }
-HIGHLIGHT_COLUMN = "edi_delivery_date"   # 出荷予定日 - the important one, highlighted in the table and Excel
-INPUT_HEADER = "入力コード"              # the code exactly as pasted (with the JP "0")
-MISSING_HEADERS = [INPUT_HEADER, "発注番号", "状態"]
+HIGHLIGHT_COLUMN = "shipment_date_plan"   # 出荷予定日 - the important one, highlighted in the table and Excel
+MISSING_HEADERS = ["発注番号", "状態"]
 BATCH_SIZE = 1000  # codes per query, keeps each IN (...) a sane size
 CONFIG_FILE = Path(os.environ.get("APPDATA") or Path.home()) / "DATA_DAITO" / "sc_database.json"
 
@@ -165,27 +166,63 @@ def friendly_error(exc):
     code = exc.args[0] if exc.args and isinstance(exc.args[0], int) else None
     hints = {
         1045: "Sai user hoặc mật khẩu.",
-        1054: "Sai tên cột trong bảng (kiểm tra SQL_COLUMNS ở đầu file).",
-        1142: f"User không có quyền SELECT trên {TABLE} / {DETAIL_TABLE}.",
-        1146: f"Không tìm thấy bảng {TABLE} / {DETAIL_TABLE}.",
+        1054: "Sai tên cột (kiểm tra các câu SQL ở đầu file).",
+        1142: "User không có quyền SELECT trên bảng này.",
+        1146: "Không tìm thấy bảng (kiểm tra các câu SQL ở đầu file).",
         2003: "Không kết nối được tới host/port (kiểm tra VPN, firewall, host, port).",
         2005: "Không tìm thấy host (sai tên host?).",
         2013: "Mất kết nối giữa chừng (query quá lâu hoặc mạng yếu).",
     }
-    return hints.get(code, f"{type(exc).__name__}: {exc}")
+    if code not in hints:
+        return f"{type(exc).__name__}: {exc}"
+    detail = f"\n{exc.args[1]}" if code in (1054, 1142, 1146) and len(exc.args) > 1 else ""  # names the table/column
+    return hints[code] + detail
 
 
 # ---------------------------------------------------------------- data
-def fetch_orders(cfg, codes):
-    """Rows as dicts {column: value} for the given order codes."""
+def select_in(cur, sql, columns, codes):
+    """Run sql for the codes in batches -> rows as dicts {column: value}."""
     rows = []
-    with connect(connection_settings(cfg)) as conn, conn.cursor() as cur:
-        for start in range(0, len(codes), BATCH_SIZE):
-            part = codes[start:start + BATCH_SIZE]
-            placeholders = ", ".join(["%s"] * len(part))
-            cur.execute(f"{BASE_SQL} WHERE os.{CODE_COLUMN} IN ({placeholders})", part)
-            rows.extend(dict(zip(SELECT_COLUMNS, row)) for row in cur.fetchall())
+    for start in range(0, len(codes), BATCH_SIZE):
+        part = codes[start:start + BATCH_SIZE]
+        cur.execute(sql.format(", ".join(["%s"] * len(part))), part)
+        rows.extend(dict(zip(columns, row)) for row in cur.fetchall())
     return rows
+
+
+def code_key(value):
+    return cell_text(value).strip().lower()
+
+
+def merge_dates(values):
+    """Several hrnb rows for one order: one value if they agree, else all of them as text."""
+    values = list(dict.fromkeys(v for v in values if v is not None))
+    if len(values) <= 1:
+        return values[0] if values else None
+    return " / ".join(sorted(cell_text(v) for v in values))
+
+
+def fetch_orders(cfg, codes):
+    """Codes as pasted -> rows (dicts) for 直送 and 南港・他, each with its "group"."""
+    with connect(connection_settings(cfg)) as conn, conn.cursor() as cur:
+        direct = select_in(cur, DIRECT_SQL, DIRECT_COLUMNS, codes)
+        in_direct = {code_key(r["order_code"]) for r in direct}
+        rest = [c for c in codes if code_key(c) not in in_direct]
+        orders = select_in(cur, ORDER_SQL, ORDER_COLUMNS, rest)
+        hrnb_codes = list(dict.fromkeys(db_code(cell_text(r["order_code"]).strip()) for r in orders))
+        nanko = select_in(cur, NANKO_SQL, NANKO_COLUMNS, hrnb_codes)
+
+    hrnb = {}  # trimmed code -> its hrnb rows
+    for r in nanko:
+        hrnb.setdefault(code_key(r["order_code"]), []).append(r)
+    for r in direct:
+        r.update(group=DIRECT, delivery=DIRECT)
+    for r in orders:
+        hits = hrnb.get(code_key(db_code(cell_text(r["order_code"]).strip())), [])
+        r["group"] = NANKO
+        r["shipment_date_period"] = merge_dates(h["shipment_date_period"] for h in hits)
+        r["nanko_date"] = merge_dates(h["arrival_date"] for h in hits)
+    return direct + orders
 
 
 def parse_codes(text):
@@ -216,49 +253,30 @@ def cell_text(value):
     return str(value)
 
 
-def order_type_of(row):
-    try:
-        return int(str(row.get(TYPE_COLUMN)).strip())
-    except ValueError:
-        return None
-
-
-def group_of(row):
-    return DELIVERY_TYPES.get(order_type_of(row), OTHER)
-
-
-def type_label(row):
-    """配送区分 text: 直送 / 南港, 明細なし when there is no detail row, or the raw value for an unknown type."""
-    if row.get(TYPE_COLUMN) is None:
-        return NO_DETAIL
-    return DELIVERY_TYPES.get(order_type_of(row), f"type {cell_text(row.get(TYPE_COLUMN))}")
-
-
 def build_records(inputs, rows):
     """One record per DB row, in pasted order. A code with no row gets one MISSING record in its place."""
     by_code = {}
     for row in rows:
-        by_code.setdefault(cell_text(row[CODE_COLUMN]).strip().lower(), []).append(row)
+        by_code.setdefault(code_key(row["order_code"]), []).append(row)
     records = []
     for code in inputs:
-        hits = by_code.get(db_code(code).lower())
+        hits = by_code.get(code_key(code))
         if hits:
-            records += [{"input": code, "row": row, "group": group_of(row)} for row in hits]
+            records += [{"input": code, "row": row, "group": row["group"]} for row in hits]
         else:
             records.append({"input": code, "row": {}, "group": MISSING})
     return records
 
 
 def view_headers(group):
-    return MISSING_HEADERS if group == MISSING else [INPUT_HEADER] + [h for _, h in VIEWS[group]]
+    return MISSING_HEADERS if group == MISSING else [h for _, h in VIEWS[group]]
 
 
 def view_values(rec):
     """Raw values for the record's own view (dates stay dates - used for Excel)."""
     if rec["group"] == MISSING:
-        return [rec["input"], db_code(rec["input"]), MISSING]
-    row = rec["row"]
-    return [rec["input"]] + [type_label(row) if col == TYPE_COLUMN else row.get(col) for col, _ in VIEWS[rec["group"]]]
+        return [rec["input"], MISSING]
+    return [rec["row"].get(col) for col, _ in VIEWS[rec["group"]]]
 
 
 def view_cells(rec):
@@ -270,7 +288,7 @@ def key_column(group):
     if group == MISSING:
         return None
     cols = [col for col, _ in VIEWS[group]]
-    return 1 + cols.index(HIGHLIGHT_COLUMN) if HIGHLIGHT_COLUMN in cols else None
+    return cols.index(HIGHLIGHT_COLUMN) if HIGHLIGHT_COLUMN in cols else None
 
 
 # ---------------------------------------------------------------- settings dialog
@@ -304,7 +322,7 @@ class DbSettingsDialog(ctk.CTkToplevel):
 
         ctk.CTkLabel(
             self, justify="left", wraplength=470, font=("Segoe UI", 11), text_color=("gray40", "gray60"),
-            text=(f"Bảng: {TABLE} + {DETAIL_TABLE}  •  Kết nối luôn ở chế độ READ ONLY.\n"
+            text=(f"Bảng: {TABLES}.\nKết nối luôn ở chế độ READ ONLY.\n"
                   "Mật khẩu được mã hóa bằng Windows (DPAPI): chỉ tài khoản Windows này trên máy này giải mã được.\n"
                   f"File lưu: {CONFIG_FILE}"),
         ).grid(row=5, column=0, columnspan=3, padx=20, pady=(10, 6), sticky="w")
@@ -365,8 +383,9 @@ class DbSettingsDialog(ctk.CTkToplevel):
                 with connect(connection_settings(cfg)) as conn, conn.cursor() as cur:
                     cur.execute("SELECT VERSION()")
                     version = cur.fetchone()[0]
-                    cur.execute(f"{BASE_SQL} LIMIT 1")
-                msg, ok = f"Kết nối OK - server {version}, đọc được {TABLE} + {DETAIL_TABLE}.", True
+                    for sql, columns in ((DIRECT_SQL, DIRECT_COLUMNS), (ORDER_SQL, ORDER_COLUMNS), (NANKO_SQL, NANKO_COLUMNS)):
+                        select_in(cur, sql, columns, ["__test__"])  # checks every table/column, returns nothing
+                msg, ok = f"Kết nối OK - server {version}, đọc được cả 5 bảng.", True
             except Exception as exc:
                 msg, ok = friendly_error(exc), False
             self.after(0, lambda: (self.set_status(msg, ok), self.btn_test.configure(state="normal")))
@@ -406,7 +425,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         self._press = (0, 1)
         self.records, self.missing, self.shown = [], [], []
         self.by_group = {}             # 区分 -> its records, in the current sort order
-        self.group = "直送"            # the view on screen
+        self.group = DIRECT            # the view on screen
         self._rendered_group = None
         self.view_labels = {}          # segmented-button label -> 区分
         self.sort_state = (None, False)
@@ -428,7 +447,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         head.grid(row=0, column=0, columnspan=2, padx=20, pady=(18, 10), sticky="ew")
         head.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(head, text="Order to Supplier", font=ctk.CTkFont(size=20, weight="bold")).grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(head, text=f"{TABLE}  •  tra cứu ngày theo 発注番号  •  直送 / 南港", font=("Segoe UI", 11),
+        ctk.CTkLabel(head, text="edi + hrnb  •  tra cứu ngày theo 発注番号  •  直送 / 南港・他", font=("Segoe UI", 11),
                      text_color=MUTED).grid(row=1, column=0, sticky="w")
         self.conn_label = ctk.CTkLabel(head, text="", height=28, corner_radius=14, font=("Segoe UI", 11),
                                        fg_color=("#EEF1F5", "#2A2E33"))
@@ -443,7 +462,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         panel.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(panel, text="発注番号", font=ctk.CTkFont(size=14, weight="bold")).grid(row=0, column=0, padx=14, pady=(14, 0), sticky="w")
-        ctk.CTkLabel(panel, text="Dán từ Excel, mỗi dòng 1 mã.\nMã 10 ký tự có 0 cuối\n→ tự bỏ số 0.",
+        ctk.CTkLabel(panel, text="Dán từ Excel, mỗi dòng 1 mã.\nDán nguyên mã (giữ số 0 cuối).",
                      justify="left", font=("Segoe UI", 11), text_color=MUTED).grid(row=1, column=0, padx=14, pady=(2, 8), sticky="w")
 
         self.codes_box = ctk.CTkTextbox(panel, width=156, corner_radius=8, border_width=1, wrap="none",
@@ -495,7 +514,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         bar = ctk.CTkFrame(panel, fg_color="transparent")
         bar.grid(row=1, column=0, columnspan=2, padx=14, pady=(0, 8), sticky="ew")
         bar.grid_columnconfigure(1, weight=1)
-        self.views = ctk.CTkSegmentedButton(bar, values=["直送"], height=30, font=("Meiryo UI", 12),
+        self.views = ctk.CTkSegmentedButton(bar, values=[DIRECT], height=30, font=("Meiryo UI", 12),
                                             command=self.on_view_change)
         self.views.grid(row=0, column=0, sticky="w")
         self.btn_copy = ctk.CTkButton(bar, text="Copy", width=70, height=30, command=self.copy_shown)
@@ -553,7 +572,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
 
     def fit_columns(self):
         """Spread the columns over the full table width."""
-        width = {INPUT_HEADER: 84, "発注番号": 80, "配送区分": 64, "状態": 92}
+        width = {"発注番号": 92, "配送区分": 64, "状態": 92}
         base = [width.get(h, 76) for h in view_headers(self.group)]
         key = key_column(self.group)
         if key is not None:
@@ -591,11 +610,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
 
     def update_code_count(self):
         codes = parse_codes(self.codes_box.get("1.0", "end"))
-        trimmed = sum(1 for c in codes if db_code(c) != c)
-        text = f"{len(codes)} mã"
-        if trimmed:
-            text += f"  •  {trimmed} mã bỏ 0 cuối"
-        self.code_count.configure(text=text + "\nCtrl+Enter để tìm")
+        self.code_count.configure(text=f"{len(codes)} mã\nCtrl+Enter để tìm")
 
     def set_status(self, text, ok=None):
         color = {True: GREEN, False: RED}.get(ok, ("gray20", "gray80"))
@@ -617,14 +632,13 @@ class ScOrderSearchTab(ctk.CTkFrame):
             self.set_status("Chưa cấu hình database.", False)
             self.open_settings()
             return
-        query_codes = list(dict.fromkeys(db_code(c) for c in inputs))
         self.btn_search.configure(state="disabled", text="Đang tìm...")
-        self.set_status(f"Đang truy vấn {len(query_codes)} mã...")
+        self.set_status(f"Đang truy vấn {len(inputs)} mã...")
         started = time.perf_counter()
 
         def work():
             try:
-                rows = fetch_orders(cfg, query_codes)
+                rows = fetch_orders(cfg, inputs)
                 seconds = time.perf_counter() - started
                 self.after(0, lambda: self.show_result(inputs, rows, seconds))
             except Exception as exc:
@@ -657,8 +671,8 @@ class ScOrderSearchTab(ctk.CTkFrame):
         self.set_status("Xong." if not self.missing else f"Xong - {len(self.missing)} mã không có trong DB.", not self.missing)
 
     def update_view_buttons(self):
-        """One segment per 区分, with its row count. その他 only shows up when such rows exist."""
-        groups = ["直送", "南港"] + ([OTHER] if self.by_group.get(OTHER) else []) + [MISSING]
+        """One segment per group, with its row count."""
+        groups = list(VIEWS) + [MISSING]
         self.view_labels = {}
         for g in groups:
             label = f"  {g}  {len(self.by_group.get(g, []))}  " if self.records else f"  {g}  "
@@ -714,7 +728,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
 
     def reset_results(self):
         self.records, self.missing, self.shown, self.by_group = [], [], [], {}
-        self.group = "直送"
+        self.group = DIRECT
         self.sort_state = (None, False)
         for key in self.tiles:
             self.set_tile(key, "–")
