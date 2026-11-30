@@ -1708,10 +1708,9 @@
           <div class="status" id="batchInfo">Chưa có danh sách.</div>
           <progress id="batchProgressBar" value="0" max="1" aria-label="Tiến trình"></progress>
           <div class="smallrow"><button class="action primary" id="startBatchBtn" disabled>Chạy / tiếp tục</button><button class="action" id="stopBatchBtn" disabled>Dừng sau sản phẩm hiện tại</button></div>
-          <div class="smallrow"><button class="action" id="exportBatchBtn" disabled>Xuất file kết quả</button><button class="action" id="exportBatchJsonBtn" disabled>Xuất file JSON kết quả</button></div>
+          <button class="action" id="exportBatchBtn" disabled>Xuất file kết quả</button>
           <button class="action" id="checkBtn">Kiểm tra phiên IDATEN</button>
           <button class="action" id="readCurrentBtn">Đọc dữ liệu của tab IDATEN hiện tại</button>
-          <button class="action" id="downloadBtn">Tải JSON kết quả gần nhất</button>
           <pre class="output" id="outputBox">Chưa có kết quả.</pre>
         </div>
       </section>`;
@@ -1805,7 +1804,6 @@
         $("startBatchBtn").disabled = true;
         $("stopBatchBtn").disabled = true;
         $("exportBatchBtn").disabled = true;
-        $("exportBatchJsonBtn").disabled = true;
         return;
       }
       const total = batchJob.items.length;
@@ -1825,7 +1823,6 @@
         batchRunning || !batchJob.items.some(batchNeedsWork);
       $("stopBatchBtn").disabled = !batchRunning;
       $("exportBatchBtn").disabled = !batchJob.items.some((x) => x.result);
-      $("exportBatchJsonBtn").disabled = !batchJob.items.some((x) => x.result);
     }
 
     async function saveBatchJob() {
@@ -2063,7 +2060,7 @@
         status(
           invalidCount
             ? `Đã chạy hết danh sách; có ${invalidCount} dòng 発注番号 không hợp lệ cần sửa rồi nạp lại.`
-            : "Danh sách đã hoàn tất. Có thể xuất CSV/JSON hoặc nạp danh sách mới.",
+            : "Danh sách đã hoàn tất. Có thể xuất file kết quả hoặc nạp danh sách mới.",
           invalidCount ? "error" : "good",
         );
         updateBatchInfo();
@@ -2352,7 +2349,7 @@
       }
     }
 
-    async function exportBatch(format) {
+    async function exportBatch() {
       if (!batchJob?.items?.some((x) => x.result)) {
         status("Chưa có kết quả để xuất.", "error");
         return;
@@ -2361,101 +2358,86 @@
       let filename, text, mime;
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 
-      if (format === "json") {
-        filename = `IDATEN_batch_${stamp}.json`;
-        text = JSON.stringify(
-          {
-            createdAt: batchJob.createdAt,
-            updatedAt: batchJob.updatedAt,
-            total: batchJob.items.length,
-            items: batchJob.items,
-          },
-          null,
-          2,
+      const headers = [
+        "source_row",
+        "jan",
+        "発注番号",
+        "spec",
+        "price",
+        "product_name",
+        "page_url",
+        "verified_by",
+        "check",
+        "status",
+        "image_total",
+        "image_succeeded",
+        "image_failed",
+        "error",
+        "extraction_source",
+        "extraction_encoding",
+      ];
+
+      const esc = (str) =>
+        String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+
+      let rowsHtml = "";
+      for (const item of batchJob.items) {
+        const r = item.result || {},
+          im = r.images || {};
+        const failedReasons = (im.results || [])
+          .filter((x) => !x.ok && x.reason)
+          .map((x) => x.reason)
+          .join("; ");
+        const error =
+          r.error || r.crawlError || im.error || failedReasons || "";
+
+        const specHtml = esc(r.specText).replace(
+          /\r?\n/g,
+          '<br style="mso-data-placement:same-cell;" />',
         );
-        mime = "application/json;charset=utf-8";
-      } else {
-        const headers = [
-          "source_row",
-          "jan",
-          "発注番号",
-          "spec",
-          "price",
-          "product_name",
-          "page_url",
-          "verified_by",
-          "check",
-          "status",
-          "image_total",
-          "image_succeeded",
-          "image_failed",
-          "error",
-          "extraction_source",
-          "extraction_encoding",
-        ];
 
-        const esc = (str) =>
-          String(str ?? "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-
-        let rowsHtml = "";
-        for (const item of batchJob.items) {
-          const r = item.result || {},
-            im = r.images || {};
-          const failedReasons = (im.results || [])
-            .filter((x) => !x.ok && x.reason)
-            .map((x) => x.reason)
-            .join("; ");
-          const error =
-            r.error || r.crawlError || im.error || failedReasons || "";
-
-          const specHtml = esc(r.specText).replace(
-            /\r?\n/g,
-            '<br style="mso-data-placement:same-cell;" />',
-          );
-
-          rowsHtml += `<tr>
-            <td>${item.sourceRow}</td>
-            <td style="mso-number-format:'\\@';">${esc(item.jan)}</td>
-            <td style="mso-number-format:'\\@';">${esc(item.code)}</td>
-            <td style="white-space:pre-wrap;">${specHtml}</td>
-            <td>${r.price ?? ""}</td>
-            <td>${esc(r.name)}</td>
-            <td>${esc(r.url)}</td>
-            <td>${esc(r.verified)}</td>
-            <td>${esc(r.check)}</td>
-            <td>${esc(item.status)}</td>
-            <td>${im.total || 0}</td>
-            <td>${im.succeeded || 0}</td>
-            <td>${im.failed || 0}</td>
-            <td>${esc(error)}</td>
-            <td>${esc(r.extractionSource)}</td>
-            <td>${esc(r.extractionEncoding)}</td>
-          </tr>`;
-        }
-
-        text = `<html xmlns:o="urn:schemas-microsoft-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-          <style>
-            td { mso-number-format:'\\@'; vertical-align: top; }
-            th { background-color: #f2f2f2; font-weight: bold; }
-          </style>
-        </head>
-        <body>
-          <table border="1">
-            <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </body>
-        </html>`;
-
-        filename = `IDATEN_batch_${stamp}.xls`;
-        mime = "application/vnd.ms-excel;charset=utf-8";
+        rowsHtml += `<tr>
+          <td>${item.sourceRow}</td>
+          <td style="mso-number-format:'\\@';">${esc(item.jan)}</td>
+          <td style="mso-number-format:'\\@';">${esc(item.code)}</td>
+          <td style="white-space:pre-wrap;">${specHtml}</td>
+          <td>${r.price ?? ""}</td>
+          <td>${esc(r.name)}</td>
+          <td>${esc(r.url)}</td>
+          <td>${esc(r.verified)}</td>
+          <td>${esc(r.check)}</td>
+          <td>${esc(item.status)}</td>
+          <td>${im.total || 0}</td>
+          <td>${im.succeeded || 0}</td>
+          <td>${im.failed || 0}</td>
+          <td>${esc(error)}</td>
+          <td>${esc(r.extractionSource)}</td>
+          <td>${esc(r.extractionEncoding)}</td>
+        </tr>`;
       }
+
+      text = `<html xmlns:o="urn:schemas-microsoft-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+        <style>
+          td { mso-number-format:'\\@'; vertical-align: top; }
+          th { background-color: #f2f2f2; font-weight: bold; }
+        </style>
+      </head>
+      <body>
+        <table border="1">
+          <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </body>
+      </html>`;
+
+      filename = `IDATEN_batch_${stamp}.xls`;
+      mime = "application/vnd.ms-excel;charset=utf-8";
 
       const response = await chrome.runtime.sendMessage({
         type: "DOWNLOAD_BATCH_EXPORT",
@@ -2529,7 +2511,7 @@
           $("janListInput").value,
           $("codeListInput").value,
         );
-        // Keep the actual Google Sheets row number in CSV/JSON results for a range loaded by the button.
+        // Keep the actual Google Sheets row number in the exported results for a range loaded by the button.
         if (loadedSheetSourceRows) {
           for (const item of parsed.items) {
             const inputIndex = Number(item.sourceRow) - 1;
@@ -2583,12 +2565,7 @@
       $("stopBatchBtn").disabled = true;
     });
     $("exportBatchBtn").addEventListener("click", () =>
-      exportBatch("csv").catch((error) =>
-        status(error.message || String(error), "error"),
-      ),
-    );
-    $("exportBatchJsonBtn").addEventListener("click", () =>
-      exportBatch("json").catch((error) =>
+      exportBatch().catch((error) =>
         status(error.message || String(error), "error"),
       ),
     );
@@ -2650,21 +2627,6 @@
           : result.message,
         result.status === "product_page" ? "good" : "error",
       );
-    });
-
-    $("downloadBtn").addEventListener("click", async () => {
-      try {
-        const result = await chrome.runtime.sendMessage({
-          type: "DOWNLOAD_LAST_RESULT",
-        });
-        status(
-          result?.message || result?.error || "Đã xử lý yêu cầu tải.",
-          result?.ok ? "good" : "error",
-        );
-        if (result?.ok) showOutput(result);
-      } catch (error) {
-        status(error.message, "error");
-      }
     });
 
     chrome.storage.local

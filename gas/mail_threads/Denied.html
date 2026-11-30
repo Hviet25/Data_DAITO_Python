@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <style>
+    :root { --bg: #F3F5F8; --card: #FFFFFF; --text: #111827; --muted: #6B7280; --red: #B42318; --border: #E5E7EB; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0F1115; --card: #1A1D23; --text: #E5E7EB; --muted: #9CA3AF; --red: #F97066; --border: #2A2F37; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text);
+           font: 15px/1.55 "Segoe UI", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif; padding: 16px; }
+    .box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 28px 30px; max-width: 520px; width: 100%; }
+    .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .lock { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #FDE2E1; font-size: 22px; }
+    h1 { margin: 0; font-size: 20px; }
+    .msg { color: var(--red); margin: 10px 0 12px; font-weight: 600; }
+    .hint { color: var(--muted); font-size: 13px; }
+    .langs { margin-top: 18px; display: flex; gap: 8px; }
+    .langs button { border: 1px solid var(--border); background: none; color: var(--muted); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="box" id="box" data-code="<?= code ?>" data-email="<?= email ?>" data-domain="<?= domain ?>">
+    <div class="head"><div class="lock">🔒</div><h1>Mail Threads</h1></div>
+    <div class="msg" id="msg"></div>
+    <div class="hint" id="hint"></div>
+    <div class="langs"><button data-l="ja">日本語</button><button data-l="en">English</button><button data-l="vi">Tiếng Việt</button></div>
+  </div>
+<script>
+(function () {
+  var T = {
+    ja: {E_NO_ACCOUNT: 'Googleアカウントを確認できませんでした。会社のアカウント（{domain}）でログインしてください。',
+         E_DOMAIN: 'このアプリは会社のアカウント（{domain}）専用です。現在のアカウント: {email}',
+         E_NOT_ALLOWED: 'アカウント {email} にはまだ権限がありません。管理者に追加を依頼してください。',
+         E_RATE: '操作が多すぎます。少し待ってから再読み込みしてください。',
+         E_UNKNOWN: 'アクセスできません。',
+         hint: '権限を追加してもらった直後の場合は、ページを再読み込みしてください。複数のGoogleアカウントでログインしている場合は、シークレットウィンドウで会社のアカウントだけでログインして開いてください。'},
+    en: {E_NO_ACCOUNT: 'Your Google account could not be identified. Please sign in with your company account ({domain}).',
+         E_DOMAIN: 'This app is only for company accounts ({domain}). You are signed in as {email}.',
+         E_NOT_ALLOWED: 'The account {email} has no access yet. Ask an administrator to add you.',
+         E_RATE: 'Too many requests. Wait a moment, then reload.',
+         E_UNKNOWN: 'Access denied.',
+         hint: 'If you were just given access, reload the page. If you are signed in to several Google accounts, open this page in a private window and sign in with your company account only.'},
+    vi: {E_NO_ACCOUNT: 'Không xác định được tài khoản Google. Hãy đăng nhập bằng tài khoản công ty ({domain}).',
+         E_DOMAIN: 'Ứng dụng này chỉ dành cho tài khoản công ty ({domain}). Bạn đang đăng nhập bằng {email}.',
+         E_NOT_ALLOWED: 'Tài khoản {email} chưa được cấp quyền. Nhờ quản trị viên thêm bạn vào danh sách.',
+         E_RATE: 'Bạn thao tác quá nhiều. Đợi một chút rồi tải lại trang.',
+         E_UNKNOWN: 'Không có quyền truy cập.',
+         hint: 'Nếu bạn vừa được cấp quyền, hãy tải lại trang. Nếu trình duyệt đang đăng nhập nhiều tài khoản Google, mở trang trong cửa sổ ẩn danh và chỉ đăng nhập tài khoản công ty.'}
+  };
+  var box = document.getElementById('box');
+  function lang() {
+    var l = null;
+    try { l = localStorage.getItem('mt-lang'); } catch (e) { l = null; }
+    if (T[l]) return l;
+    var n = (navigator.language || '').toLowerCase();
+    return n.indexOf('ja') === 0 ? 'ja' : n.indexOf('vi') === 0 ? 'vi' : 'en';
+  }
+  function show(l) {
+    var d = T[l], code = d[box.dataset.code] ? box.dataset.code : 'E_UNKNOWN';
+    document.documentElement.lang = l;
+    document.getElementById('msg').textContent = d[code].replace('{email}', box.dataset.email || '?').replace('{domain}', box.dataset.domain);
+    document.getElementById('hint').textContent = d.hint;
+  }
+  document.querySelector('.langs').addEventListener('click', function (e) {
+    var l = e.target.getAttribute('data-l');
+    if (!l) return;
+    try { localStorage.setItem('mt-lang', l); } catch (err) { /* not remembered */ }
+    show(l);
+  });
+  show(lang());
+})();
+</script>
+</body>
+</html>

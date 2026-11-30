@@ -40,3 +40,4 @@ def hide_all_pages(app):
 
         if hasattr(app, "sc_page"):
             app.sc_page.grid_remove()
+

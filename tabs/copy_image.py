@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import threading
 import tkinter as tk
@@ -159,7 +160,10 @@ class StringAndCopyTab(ctk.CTkFrame):
             self.dest_entry.insert(0, path)
 
     def ensure_jpg(self, name):
-        name = name.strip()
+        # file name only: a pasted "..\x" or "sub/x" must never write outside the chosen folder
+        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name.strip()).strip(" .")
+        if not name:
+            return ""
         if not os.path.splitext(name)[1]:
             return name + ".jpg"
         return name
@@ -183,7 +187,7 @@ class StringAndCopyTab(ctk.CTkFrame):
             messagebox.showerror("Lỗi", "Vui lòng chọn thư mục đích hợp lệ.")
             return
 
-        new_names = [self.ensure_jpg(n) for n in names if n.strip()]
+        new_names = [n for n in map(self.ensure_jpg, names) if n]
 
         if not new_names:
             messagebox.showwarning("Cảnh báo", "Không tìm thấy tên file nào để nhân bản.")

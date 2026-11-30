@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <title>Mail Threads</title>
+  <?!= include_('Style') ?>
+</head>
+<body>
+<div class="app">
+
+  <!-- top bar -->
+  <header class="bar">
+    <div class="brand">
+      <div class="logo">✉</div>
+      <div>
+        <div class="name">Mail Threads</div>
+        <div class="tagline" data-i18n="sub"></div>
+      </div>
+    </div>
+    <div class="bar-right">
+      <button class="btn btn-primary" id="syncBtn"><span class="ico">⟳</span> <span data-i18n="sync"></span></button>
+      <select id="lang" class="select" aria-label="Language">
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="vi">Tiếng Việt</option>
+      </select>
+      <button class="icon-btn" id="themeBtn" aria-label="Theme">☾</button>
+      <button class="btn hidden" id="membersBtn"><span class="ico">👥</span> <span data-i18n="members"></span></button>
+      <a class="icon-btn hidden" id="sheetBtn" target="_blank" rel="noopener noreferrer" data-i18n-title="openSheet">▦</a>
+      <div class="user" id="userChip" tabindex="0">
+        <span class="avatar" id="avatar">?</span>
+        <span class="user-text"><span id="userEmail">…</span><span class="role" id="userRole"></span></span>
+      </div>
+    </div>
+  </header>
+  <div class="syncline" id="syncInfo"></div>
+
+  <main class="main" id="main">
+    <!-- list -->
+    <section class="pane list-pane">
+      <div class="tabs" id="filters" role="tablist"></div>
+      <div class="list-tools">
+        <div class="search-box"><span class="ico">⌕</span><input id="search" type="search" autocomplete="off" data-i18n-ph="search"></div>
+        <button class="btn" id="exportBtn" data-i18n-title="export"><span class="ico">⇩</span> <span data-i18n="export"></span></button>
+      </div>
+      <div class="bulk hidden" id="bulkBar">
+        <span id="bulkCount"></span>
+        <span class="bulk-set" data-i18n="set_to"></span>
+        <span class="bulk-btns" id="bulkBtns"></span>
+        <button class="link" id="bulkClear" data-i18n="clear_sel"></button>
+      </div>
+      <div class="list-wrap" id="listWrap" tabindex="0">
+        <table class="list" id="list">
+          <thead><tr>
+            <th class="c-check"><input type="checkbox" id="checkAll" aria-label="all"></th>
+            <th class="c-status sortable" data-k="status" data-i18n="col_status"></th>
+            <th class="c-conv sortable" data-k="subject" data-i18n="col_conv"></th>
+            <th class="c-note sortable" data-k="note" data-i18n="col_note"></th>
+            <th class="c-time sortable" data-k="lastAt" data-i18n="col_time"></th>
+          </tr></thead>
+          <tbody id="listBody"></tbody>
+        </table>
+        <div class="empty hidden" id="listEmpty" data-i18n="empty_list"></div>
+      </div>
+      <div class="list-foot"><span id="shown"></span><span class="keys" data-i18n="keys_hint"></span></div>
+    </section>
+
+    <!-- detail -->
+    <section class="pane detail-pane" id="detail">
+      <div class="placeholder" id="detailEmpty"><div class="big">✉</div><div data-i18n="pick"></div></div>
+      <div class="detail hidden" id="detailBody">
+        <button class="back" id="backBtn" data-i18n="back"></button>
+        <h2 class="subject" id="dSubject"></h2>
+        <div class="meta" id="dMeta"></div>
+        <div class="banner banner-red hidden" id="dReopen"></div>
+        <div class="banner banner-amber hidden" id="dThird"></div>
+
+        <div class="block">
+          <div class="block-title" data-i18n="track"></div>
+          <div class="seg-status" id="statusBtns"></div>
+          <div class="readonly hidden" id="noEdit"></div>
+          <div class="block-title note-title"><span data-i18n="note"></span><span class="unsaved hidden" id="unsaved" data-i18n="unsaved"></span></div>
+          <textarea id="noteBox" maxlength="5000" data-i18n-ph="note_ph"></textarea>
+          <div class="note-foot">
+            <span class="muted" id="noteInfo"></span>
+            <button class="btn btn-primary btn-sm" id="saveNoteBtn" data-i18n="save_note"></button>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-title" data-i18n="activity"></div>
+          <ul class="activity" id="activity"></ul>
+          <button class="link hidden" id="activityAll"></button>
+        </div>
+
+        <div class="block">
+          <div class="block-title"><span data-i18n="conversation"></span><span class="muted" id="convInfo"></span></div>
+          <div id="conv"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+</div>
+
+<div class="menu hidden" id="ctxMenu"></div>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<!-- confirm before every change -->
+<div class="overlay hidden" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="cbox">
+    <div class="cbox-title" id="confirmTitle"></div>
+    <div class="cbox-body" id="confirmBody"></div>
+    <div class="cbox-foot">
+      <span class="muted cbox-keys">Enter ↵ · Esc</span>
+      <button class="btn" id="confirmNo" data-i18n="cancel"></button>
+      <button class="btn btn-primary" id="confirmYes" data-i18n="confirm_ok"></button>
+    </div>
+  </div>
+</div>
+
+<!-- members (admins) -->
+<div class="overlay hidden" id="members" role="dialog" aria-modal="true" aria-labelledby="membersTitle">
+  <div class="mbox">
+    <div class="mbox-head">
+      <div><div class="mbox-title" id="membersTitle" data-i18n="members_title"></div><div class="muted" id="membersHint"></div></div>
+      <button class="icon-btn" id="membersClose" aria-label="close">✕</button>
+    </div>
+    <div class="madd">
+      <input id="addEmail" type="email" autocomplete="off" data-i18n-ph="email_ph">
+      <input id="addName" type="text" autocomplete="off" maxlength="60" data-i18n-ph="name_ph">
+      <label class="chk"><input type="checkbox" id="addContent"> <span data-i18n="perm_content"></span></label>
+      <label class="chk"><input type="checkbox" id="addEdit" checked> <span data-i18n="perm_edit"></span></label>
+      <button class="btn btn-primary btn-sm" id="addBtn"><span class="ico">＋</span> <span data-i18n="add_member"></span></button>
+    </div>
+    <div class="mtable-wrap">
+      <table class="mtable">
+        <thead><tr>
+          <th data-i18n="col_member"></th><th data-i18n="col_name"></th><th data-i18n="col_role"></th>
+          <th class="c-sw" data-i18n="perm_active"></th><th class="c-sw" data-i18n="perm_content"></th><th class="c-sw" data-i18n="perm_edit"></th><th></th>
+        </tr></thead>
+        <tbody id="membersBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<?!= include_('App') ?>
+</body>
+</html>

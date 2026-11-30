@@ -1,0 +1,1267 @@
+<script>
+(function () {
+  'use strict';
+
+  // ================================================================ texts (ja / en / vi)
+  const I18N = {
+    ja: {
+      sub: '受注メールの進捗管理', sync: '同期', syncing: '同期中…', lastSync: '最終同期: {t}', autoSync: '{n}分ごとに自動同期',
+      firstSync: '過去のメールを取得中…', openSheet: 'シートを開く', themeDark: 'ダークモード', themeLight: 'ライトモード',
+      role_full: 'メール閲覧可', role_subject: '進捗のみ', role_status: 'ステータスのみ', admin: '管理者',
+      f_todo: '要対応', f_reopen: '新着あり', f_wait: '返信待ち', f_done: '完了', f_third: '第三者', f_all: 'すべて',
+      search: '件名・送受信者・メモを検索（/）', export: 'Excel出力',
+      col_status: 'ステータス', col_conv: 'スレッド', col_note: 'メモ', col_time: '更新',
+      shown: '{m}件中 {n}件を表示', keys_hint: '↑↓ 選択 ・ 1 2 3 ステータス変更 ・ / 検索', empty_list: '該当するスレッドはありません。',
+      selected: '{n}件選択中', set_to: '一括変更:', clear_sel: '選択解除', bulk_done: '{n}件のステータスを変更しました',
+      pick: '左の一覧からスレッドを選択してください', back: '← 一覧に戻る',
+      mails: '{n}通', files: '添付 {n}件', last_mail: '最終メール {t}',
+      third_banner: '⚠ 途中から新しい参加者: {list}', reopen_banner: '↻ マーク後に相手から新しいメールが届きました。内容を確認してください。',
+      track: '対応ステータス', note: '進捗メモ', note_ph: 'この案件は今どの段階ですか？', save_note: 'メモを保存',
+      unsaved: '未保存', ctrl_enter: 'Ctrl+Enter で保存', last_change: '{t} ・ {who}', not_tracked: 'まだ設定されていません',
+      activity: '変更履歴', show_all: 'すべて表示（{n}件）', show_less: '折りたたむ', no_activity: '変更履歴はありません。',
+      conversation: 'メールのやり取り', sent: '送信', received: '受信', to: '宛先', cc: 'CC',
+      loading: '読み込み中…', too_long: 'スレッドが長すぎるため、メール一覧を表示できません。', no_text: '（テキスト本文なし）',
+      lock_content: 'メール本文と添付ファイルを閲覧する権限がありません。ステータスとメモは変更できます。',
+      lock_status: 'ステータスとメモのみ閲覧できます。',
+      show_quoted: '引用部分を表示', hide_quoted: '引用部分を隠す', load_images: '外部画像を表示',
+      images_note: '外部画像は追跡防止のため非表示', text_version: 'テキスト表示', html_version: '元の表示',
+      skipped_images: '大きすぎる画像 {n} 枚は省略', open_file: '開く', download: 'ダウンロード',
+      file_blocked: '🚫 安全のためブロック', file_blocked_tip: 'プログラム形式のファイルはこのアプリから取得できません',
+      hidden: '🔒 非表示', saved: '保存しました: {s}', note_saved: 'メモを保存しました', save_fail: '保存できませんでした: {e}',
+      sync_ok: '同期完了: {n}件のスレッドが更新されました', sync_more: '（残りは次回自動で取得）', sync_busy: '別の同期が実行中です。',
+      sync_fail: '同期エラー: {e}', confirm_discard: 'メモが保存されていません。変更を破棄しますか？',
+      just_now: 'たった今', min_ago: '{n}分前', h_ago: '{n}時間前', yesterday: '昨日 {t}',
+      s_new: '未対応', s_wait: '返信待ち', s_done: '完了', s_reopen: '新着あり', s_doing: '対応中（旧）',
+      open: '開く',csv_by: '更新者', csv_third: '第三者', csv_from: '差出人（最終）', csv_to: '宛先', csv_count: '通数', csv_files: '添付',
+      err_E_NO_ACCOUNT: 'Googleアカウントを確認できません。会社のアカウントでログインしてください。',
+      err_E_DOMAIN: '会社のアカウントのみ利用できます。', err_E_NOT_ALLOWED: 'アクセス権限がありません。管理者に連絡してください。',
+      err_E_NO_CONTENT: 'メール本文を閲覧する権限がありません。', err_E_STATUS_ONLY: 'ステータスとメモのみ閲覧できます。',
+      err_E_NOT_FOUND: 'スレッドが見つかりません（監視対象から外れた可能性があります）。', err_E_GONE: 'このスレッドはGmailにもうありません。',
+      err_E_BAD_STATUS: 'ステータスが正しくありません。', err_E_BAD_INPUT: '入力内容が正しくありません。',
+      err_E_BLOCKED: 'このファイル形式は安全のためダウンロードできません。', err_E_TOO_BIG: 'ファイルが大きすぎます（上限 {d} MB）。',
+      err_E_RATE: '操作が多すぎます。少し待ってからもう一度お試しください。', err_E_SYNC: '{d}', err_E_UNKNOWN: 'エラーが発生しました。もう一度お試しください。',
+    },
+    en: {
+      sub: 'Order mail tracking', sync: 'Sync', syncing: 'Syncing…', lastSync: 'Last sync: {t}', autoSync: 'auto every {n} min',
+      firstSync: 'still loading older mail…', openSheet: 'Open Sheet', themeDark: 'Dark mode', themeLight: 'Light mode',
+      role_full: 'Can read mail', role_subject: 'Tracking only', role_status: 'Status only', admin: 'admin',
+      f_todo: 'To do', f_reopen: 'New reply', f_wait: 'Waiting', f_done: 'Done', f_third: 'Third party', f_all: 'All',
+      search: 'Search subject, people, notes  ( / )', export: 'Export',
+      col_status: 'Status', col_conv: 'Conversation', col_note: 'Note', col_time: 'Updated',
+      shown: '{n} of {m} conversations', keys_hint: '↑↓ move · 1 2 3 set status · / search', empty_list: 'No conversations here.',
+      selected: '{n} selected', set_to: 'Set to:', clear_sel: 'Clear', bulk_done: '{n} conversations updated',
+      pick: 'Select a conversation on the left', back: '← Back to list',
+      mails: '{n} mails', files: '{n} files', last_mail: 'Last mail {t}',
+      third_banner: '⚠ New people joined later: {list}', reopen_banner: '↻ The partner wrote again after this was marked. Please check.',
+      track: 'Tracking status', note: 'Progress note', note_ph: 'Where is this order at?', save_note: 'Save note',
+      unsaved: 'Unsaved', ctrl_enter: 'Ctrl+Enter to save', last_change: '{t} · {who}', not_tracked: 'Not marked yet',
+      activity: 'Activity', show_all: 'Show all ({n})', show_less: 'Show less', no_activity: 'No changes yet.',
+      conversation: 'Conversation', sent: 'Sent', received: 'Received', to: 'To', cc: 'Cc',
+      loading: 'Loading…', too_long: 'This thread is too long to list its mails.', no_text: '(no text content)',
+      lock_content: "You can't read mail content or files. You can still change the status and the note.",
+      lock_status: 'You can only see status and notes.',
+      show_quoted: 'Show quoted text', hide_quoted: 'Hide quoted text', load_images: 'Load external images',
+      images_note: 'External images are blocked to prevent tracking', text_version: 'Text version', html_version: 'Original view',
+      skipped_images: '{n} large pictures left out', open_file: 'Open', download: 'Download',
+      file_blocked: '🚫 Blocked for safety', file_blocked_tip: 'Program files cannot be downloaded through this app',
+      hidden: '🔒 Hidden', saved: 'Saved: {s}', note_saved: 'Note saved', save_fail: 'Not saved: {e}',
+      sync_ok: 'Synced: {n} conversations changed', sync_more: ' (the rest follows automatically)', sync_busy: 'Another sync is running.',
+      sync_fail: 'Sync failed: {e}', confirm_discard: 'Your note is not saved. Discard the changes?',
+      just_now: 'just now', min_ago: '{n} min ago', h_ago: '{n} h ago', yesterday: 'yesterday {t}',
+      s_new: 'New', s_wait: 'Waiting', s_done: 'Done', s_reopen: 'New reply', s_doing: 'In progress (old)',
+      open: 'Open',csv_by: 'Changed by', csv_third: 'Third party', csv_from: 'From (last)', csv_to: 'To', csv_count: 'Mails', csv_files: 'Files',
+      err_E_NO_ACCOUNT: 'Your Google account could not be identified. Please sign in with your company account.',
+      err_E_DOMAIN: 'Only company accounts can use this app.', err_E_NOT_ALLOWED: 'You have no access. Please contact an administrator.',
+      err_E_NO_CONTENT: "You don't have permission to read mail content.", err_E_STATUS_ONLY: 'You can only see status and notes.',
+      err_E_NOT_FOUND: 'Conversation not found (it may no longer be watched).', err_E_GONE: 'This conversation is no longer in Gmail.',
+      err_E_BAD_STATUS: 'Invalid status.', err_E_BAD_INPUT: 'Invalid input.',
+      err_E_BLOCKED: 'This file type is blocked for safety.', err_E_TOO_BIG: 'The file is too large (limit {d} MB).',
+      err_E_RATE: 'Too many requests. Please wait a moment and try again.', err_E_SYNC: '{d}', err_E_UNKNOWN: 'Something went wrong. Please try again.',
+    },
+    vi: {
+      sub: 'Theo dõi tiến độ mail đơn hàng', sync: 'Đồng bộ', syncing: 'Đang đồng bộ…', lastSync: 'Đồng bộ lần cuối: {t}', autoSync: 'tự động mỗi {n} phút',
+      firstSync: 'đang lấy tiếp mail cũ…', openSheet: 'Mở Sheet', themeDark: 'Chế độ tối', themeLight: 'Chế độ sáng',
+      role_full: 'Xem được nội dung mail', role_subject: 'Chỉ theo dõi', role_status: 'Chỉ trạng thái', admin: 'quản trị',
+      f_todo: 'Cần xử lý', f_reopen: 'Có mail mới', f_wait: 'Chờ phản hồi', f_done: 'Đã xong', f_third: 'Bên thứ 3', f_all: 'Tất cả',
+      search: 'Tìm tiêu đề, người gửi / nhận, ghi chú  ( / )', export: 'Xuất Excel',
+      col_status: 'Trạng thái', col_conv: 'Hội thoại', col_note: 'Ghi chú', col_time: 'Cập nhật',
+      shown: '{n} / {m} hội thoại', keys_hint: '↑↓ chọn · 1 2 3 đổi trạng thái · / tìm', empty_list: 'Không có hội thoại nào.',
+      selected: 'Đã chọn {n}', set_to: 'Đổi tất cả thành:', clear_sel: 'Bỏ chọn', bulk_done: 'Đã cập nhật {n} hội thoại',
+      pick: 'Chọn một hội thoại ở danh sách bên trái', back: '← Về danh sách',
+      mails: '{n} mail', files: '{n} tệp', last_mail: 'Mail cuối {t}',
+      third_banner: '⚠ Có người mới tham gia giữa chừng: {list}', reopen_banner: '↻ Đối tác gửi mail mới sau khi đã đánh dấu. Hãy kiểm tra lại.',
+      track: 'Trạng thái theo dõi', note: 'Ghi chú tiến độ', note_ph: 'Đơn này đang tới đâu?', save_note: 'Lưu ghi chú',
+      unsaved: 'Chưa lưu', ctrl_enter: 'Ctrl+Enter để lưu', last_change: '{t} · {who}', not_tracked: 'Chưa đánh dấu',
+      activity: 'Lịch sử thay đổi', show_all: 'Xem tất cả ({n})', show_less: 'Thu gọn', no_activity: 'Chưa có thay đổi nào.',
+      conversation: 'Nội dung hội thoại', sent: 'Gửi đi', received: 'Nhận', to: 'Đến', cc: 'Cc',
+      loading: 'Đang tải…', too_long: 'Hội thoại quá dài, không hiện được danh sách mail.', no_text: '(mail không có nội dung dạng chữ)',
+      lock_content: 'Bạn không có quyền xem nội dung mail và tệp. Bạn vẫn đổi được trạng thái và ghi chú.',
+      lock_status: 'Bạn chỉ được xem trạng thái và ghi chú.',
+      show_quoted: 'Hiện phần trích dẫn', hide_quoted: 'Ẩn phần trích dẫn', load_images: 'Tải ảnh bên ngoài',
+      images_note: 'Ảnh bên ngoài bị chặn để tránh bị theo dõi', text_version: 'Dạng văn bản', html_version: 'Dạng gốc',
+      skipped_images: 'Bỏ qua {n} ảnh quá lớn', open_file: 'Mở', download: 'Tải về',
+      file_blocked: '🚫 Bị chặn vì an toàn', file_blocked_tip: 'Không tải được tệp chương trình qua ứng dụng này',
+      hidden: '🔒 Đã ẩn', saved: 'Đã lưu: {s}', note_saved: 'Đã lưu ghi chú', save_fail: 'Chưa lưu được: {e}',
+      sync_ok: 'Đồng bộ xong: {n} hội thoại thay đổi', sync_more: ' (phần còn lại tự lấy lần sau)', sync_busy: 'Đang có một lần đồng bộ khác chạy.',
+      sync_fail: 'Đồng bộ lỗi: {e}', confirm_discard: 'Ghi chú chưa được lưu. Bỏ thay đổi?',
+      just_now: 'vừa xong', min_ago: '{n} phút trước', h_ago: '{n} giờ trước', yesterday: 'hôm qua {t}',
+      s_new: 'Mới', s_wait: 'Chờ phản hồi', s_done: 'Đã xong', s_reopen: 'Có mail mới', s_doing: 'Đang xử lý (cũ)',
+      open: 'Mở',csv_by: 'Người sửa', csv_third: 'Bên thứ 3', csv_from: 'Người gửi (mail cuối)', csv_to: 'Người nhận', csv_count: 'Số mail', csv_files: 'Tệp',
+      err_E_NO_ACCOUNT: 'Không xác định được tài khoản Google. Hãy đăng nhập bằng tài khoản công ty.',
+      err_E_DOMAIN: 'Chỉ tài khoản công ty mới dùng được ứng dụng này.', err_E_NOT_ALLOWED: 'Bạn chưa có quyền truy cập. Hãy liên hệ quản trị viên.',
+      err_E_NO_CONTENT: 'Bạn không có quyền xem nội dung mail.', err_E_STATUS_ONLY: 'Bạn chỉ được xem trạng thái và ghi chú.',
+      err_E_NOT_FOUND: 'Không tìm thấy hội thoại (có thể đã bị bỏ khỏi danh sách theo dõi).', err_E_GONE: 'Hội thoại không còn trong Gmail.',
+      err_E_BAD_STATUS: 'Trạng thái không hợp lệ.', err_E_BAD_INPUT: 'Dữ liệu không hợp lệ.',
+      err_E_BLOCKED: 'Loại tệp này bị chặn vì an toàn.', err_E_TOO_BIG: 'Tệp quá lớn (tối đa {d} MB).',
+      err_E_RATE: 'Bạn thao tác quá nhanh. Đợi một chút rồi thử lại.', err_E_SYNC: '{d}', err_E_UNKNOWN: 'Có lỗi xảy ra. Hãy thử lại.',
+    },
+  };
+  // texts added in v3.1 (members, confirm, permissions)
+  const MORE = {
+    ja: {
+      members: 'メンバー', members_title: 'メンバー管理', members_hint: '管理者はメンバーの権限を変更できます。管理者の変更はメールアカウントのみ可能です。',
+      add_member: '追加', email_ph: 'メール（@monotos.biz）', name_ph: '表示名（任意）', col_member: 'アカウント', col_name: '表示名', col_role: '役割',
+      perm_active: '有効', perm_content: 'メール閲覧', perm_edit: 'ステータス変更', role_admin: '管理者', role_member: 'メンバー',
+      you: 'あなた', owner_badge: 'メールアカウント', locked_owner: 'メールアカウントは常にすべての権限を持ちます',
+      locked_self: '自分自身の権限は変更できません', locked_admin: '管理者の変更はメールアカウントのみ可能です',
+      save: '保存', remove: '削除', saved_user: '{email} を保存しました', removed_user: '{email} を削除しました', added_user: '{email} を追加しました',
+      confirm_ok: '確定', cancel: 'キャンセル',
+      c_status_title: 'ステータスを変更しますか？', c_note_title: 'メモを保存しますか？', c_bulk_title: '{n}件をまとめて変更しますか？',
+      c_user_title: '{email} の権限を変更しますか？', c_add_title: '{email} を追加しますか？', c_remove_title: '{email} を削除しますか？',
+      c_remove_body: 'このアカウントはすぐにアプリを使えなくなります。', old_note: '変更前のメモ', new_note: '新しいメモ', empty_note: '（空）',
+      no_edit: '🔒 閲覧のみの権限です。ステータスとメモは変更できません。', role_readonly: '閲覧のみ',
+      expand: '開く／閉じる',
+      err_E_NO_EDIT: 'ステータスやメモを変更する権限がありません。', err_E_ADMIN: '管理者のみが利用できます。',
+      err_E_SELF: '自分自身の権限は変更できません。', err_E_OWNER_ONLY: 'この変更はメールアカウントのみ可能です。',
+      err_E_EMAIL: '会社のアカウント（@monotos.biz）を入力してください。',
+    },
+    en: {
+      members: 'Members', members_title: 'Manage members', members_hint: 'Admins manage members. Only the mail account can change admins.',
+      add_member: 'Add', email_ph: 'Email (@monotos.biz)', name_ph: 'Display name (optional)', col_member: 'Account', col_name: 'Name', col_role: 'Role',
+      perm_active: 'Active', perm_content: 'Read mail', perm_edit: 'Change status', role_admin: 'Admin', role_member: 'Member',
+      you: 'you', owner_badge: 'mail account', locked_owner: 'The mail account always has every permission',
+      locked_self: 'You cannot change your own permissions', locked_admin: 'Only the mail account can change admins',
+      save: 'Save', remove: 'Remove', saved_user: '{email} saved', removed_user: '{email} removed', added_user: '{email} added',
+      confirm_ok: 'Confirm', cancel: 'Cancel',
+      c_status_title: 'Change the status?', c_note_title: 'Save the note?', c_bulk_title: 'Change {n} conversations?',
+      c_user_title: 'Change permissions of {email}?', c_add_title: 'Add {email}?', c_remove_title: 'Remove {email}?',
+      c_remove_body: 'This account loses access immediately.', old_note: 'Current note', new_note: 'New note', empty_note: '(empty)',
+      no_edit: '🔒 Read-only access: you cannot change the status or the note.', role_readonly: 'read-only',
+      expand: 'Open / close',
+      err_E_NO_EDIT: "You don't have permission to change status or notes.", err_E_ADMIN: 'Only administrators can do this.',
+      err_E_SELF: 'You cannot change your own permissions.', err_E_OWNER_ONLY: 'Only the mail account can make this change.',
+      err_E_EMAIL: 'Enter a company account (@monotos.biz).',
+    },
+    vi: {
+      members: 'Thành viên', members_title: 'Quản lý thành viên', members_hint: 'Quản trị viên quản lý thành viên. Chỉ tài khoản mail mới đổi được quản trị viên.',
+      add_member: 'Thêm', email_ph: 'Email (@monotos.biz)', name_ph: 'Tên hiển thị (không bắt buộc)', col_member: 'Tài khoản', col_name: 'Tên', col_role: 'Vai trò',
+      perm_active: 'Đang dùng', perm_content: 'Xem nội dung mail', perm_edit: 'Đổi trạng thái', role_admin: 'Quản trị', role_member: 'Thành viên',
+      you: 'bạn', owner_badge: 'tài khoản mail', locked_owner: 'Tài khoản mail luôn có mọi quyền',
+      locked_self: 'Không thể tự đổi quyền của chính mình', locked_admin: 'Chỉ tài khoản mail mới đổi được quản trị viên',
+      save: 'Lưu', remove: 'Xóa', saved_user: 'Đã lưu {email}', removed_user: 'Đã xóa {email}', added_user: 'Đã thêm {email}',
+      confirm_ok: 'Xác nhận', cancel: 'Hủy',
+      c_status_title: 'Đổi trạng thái?', c_note_title: 'Lưu ghi chú?', c_bulk_title: 'Đổi {n} hội thoại?',
+      c_user_title: 'Đổi quyền của {email}?', c_add_title: 'Thêm {email}?', c_remove_title: 'Xóa {email}?',
+      c_remove_body: 'Tài khoản này mất quyền truy cập ngay lập tức.', old_note: 'Ghi chú hiện tại', new_note: 'Ghi chú mới', empty_note: '(trống)',
+      no_edit: '🔒 Bạn chỉ có quyền xem: không đổi được trạng thái và ghi chú.', role_readonly: 'chỉ xem',
+      expand: 'Mở / đóng',
+      err_E_NO_EDIT: 'Bạn không có quyền đổi trạng thái hoặc ghi chú.', err_E_ADMIN: 'Chỉ quản trị viên mới làm được việc này.',
+      err_E_SELF: 'Không thể tự đổi quyền của chính mình.', err_E_OWNER_ONLY: 'Chỉ tài khoản mail mới làm được thay đổi này.',
+      err_E_EMAIL: 'Hãy nhập tài khoản công ty (@monotos.biz).',
+    },
+  };
+  Object.keys(MORE).forEach(l => Object.assign(I18N[l], MORE[l]));
+
+  const STATUSES = ['new', 'wait', 'done'];
+  const FILTERS = ['todo', 'reopen', 'wait', 'done', 'third', 'all'];
+  const RANK = {reopen: 0, new: 1, wait: 2, done: 3};
+  const KIND = {pdf: 'PDF', xls: 'XLS', xlsx: 'XLS', xlsm: 'XLS', csv: 'CSV', doc: 'DOC', docx: 'DOC', ppt: 'PPT', pptx: 'PPT',
+                zip: 'ZIP', '7z': '7Z', rar: 'RAR', lzh: 'LZH', txt: 'TXT', eml: 'EML', msg: 'MSG', jpg: 'IMG', jpeg: 'IMG',
+                png: 'IMG', gif: 'IMG', bmp: 'IMG', webp: 'IMG', tif: 'IMG', tiff: 'IMG', dwg: 'CAD', dxf: 'CAD'};
+  // files the browser may show in a tab (the type is decided here, never by the sender); everything else downloads
+  const VIEW_TYPES = {pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+                      webp: 'image/webp', bmp: 'image/bmp', txt: 'text/plain;charset=utf-8', csv: 'text/plain;charset=utf-8'};
+  const FRAME_CSS = 'html,body{margin:0;padding:0;background:#fff;color:#111}' +
+    'body{padding:4px 2px 8px;font:14px/1.55 "Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;overflow-wrap:anywhere}' +
+    'img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap}a{color:#1d4ed8}' +
+    '.mt-hideq .gmail_quote,.mt-hideq .yahoo_quoted,.mt-hideq blockquote[type=cite],.mt-hideq #divRplyFwdMsg,' +
+    '.mt-hideq #divRplyFwdMsg~*,.mt-hideq #appendonsend~*{display:none!important}';
+  const POLL_MS = 8000;       // live updates: ask the server every 8 s while the page is visible
+  const HISTORY_SHORT = 5;
+  const CHUNK = 150;          // rows drawn at once; more are added while scrolling
+  const $ = id => document.getElementById(id);
+
+  let L = 'ja';
+  const state = {
+    data: null, threads: [], view: [], filter: 'todo', search: '', sort: {k: 'lastAt', desc: true}, shown: CHUNK,
+    sel: null, dirty: false, req: 0, hreq: 0, pulse: '', saving: false, queued: null,
+    checked: new Set(), history: [], histAll: false, msgs: null, detail: {}, mail: {}, members: null,
+  };
+
+  // ================================================================ helpers
+  function t(key, vars) {
+    let s = I18N[L][key];
+    if (s === undefined) s = I18N.en[key];
+    if (s === undefined) s = key;
+    if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(vars[k]); });
+    return s;
+  }
+  function run(fn) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    return new Promise((resolve, reject) => {
+      const r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      r[fn].apply(r, args);
+    });
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function hm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function fmtFull(ms) {
+    if (!ms) return '—';
+    const d = new Date(ms);
+    return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + hm(d);
+  }
+  function rel(ms) {
+    if (!ms) return '';
+    const d = new Date(ms), now = new Date(), diff = (now - d) / 60000;
+    if (diff < 1) return t('just_now');
+    if (diff < 60) return t('min_ago', {n: Math.floor(diff)});
+    if (d.toDateString() === now.toDateString()) return t('h_ago', {n: Math.floor(diff / 60)});
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return t('yesterday', {t: hm(d)});
+    return d.getFullYear() === now.getFullYear() ? pad(d.getMonth() + 1) + '/' + pad(d.getDate()) : fmtFull(ms).slice(0, 10);
+  }
+  function fold(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); }
+  function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function errText(e) {
+    const msg = String(e && e.message || e).replace(/^(Exception|Error):\s*/, '');
+    const m = /^(E_[A-Z_]+)(?:\|([\s\S]*))?$/.exec(msg);
+    return m ? t('err_' + m[1], {d: m[2] || ''}) : t('err_E_UNKNOWN');
+  }
+  function byId(id) { return state.threads.filter(x => x.id === id)[0] || null; }
+  function subjectOf(x) { return x.hidden ? t('hidden') : (x.subject || '—'); }
+  function cleanSubject(s) { return String(s || '').replace(/^(\s*(re|fw|fwd|aw|wg|tr|sv|答复|回复|転送)\s*[:：]\s*)+/i, '').trim().toLowerCase(); }
+  function reopened(x) { return (x.status === 'done' || x.status === 'wait') && !x.oursLast && x.lastAt / 1000 > (x.statusAt || 0); }
+  function statusKey(x) { return x.reopened ? 'reopen' : x.status; }
+  function pill(key) { return '<span class="pill p-' + key + '">' + esc(t('s_' + key)) + '</span>'; }
+  function typing(el) { return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable); }
+  function canEdit() { return !!(state.data && state.data.me.edit); }
+  let toastTimer = null;
+  function toast(text, err) {
+    const el = $('toast');
+    el.textContent = text;
+    el.className = 'toast' + (err ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), err ? 7000 : 3000);
+  }
+  function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* private window: not remembered */ } }
+  function recall(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+  // ================================================================ confirm before every change
+  let confirmDone = null, confirmArmed = false;
+  function ask(title, bodyHtml) {
+    if (confirmDone) confirmDone(false);
+    // Enter only confirms after a moment: the key press that OPENED the dialog (Ctrl+Enter, Enter in a field)
+    // must never also confirm it
+    confirmArmed = false;
+    setTimeout(() => { confirmArmed = true; }, 150);
+    $('confirmTitle').textContent = title;
+    $('confirmBody').innerHTML = bodyHtml || '';
+    $('confirm').classList.remove('hidden');
+    requestAnimationFrame(() => $('confirm').classList.add('show'));
+    setTimeout(() => $('confirmYes').focus(), 30);
+    return new Promise(resolve => { confirmDone = resolve; });
+  }
+  function closeConfirm(answer) {
+    if (!confirmDone) return;
+    const done = confirmDone;
+    confirmDone = null;
+    $('confirm').classList.remove('show');
+    $('confirm').classList.add('hidden');
+    done(answer);
+  }
+  function noteDiff(oldNote, newNote) {
+    return '<div class="cdiff"><div><div class="cdiff-h">' + esc(t('old_note')) + '</div><pre>' + esc(oldNote || t('empty_note')) + '</pre></div>' +
+      '<div><div class="cdiff-h">' + esc(t('new_note')) + '</div><pre class="new">' + esc(newNote || t('empty_note')) + '</pre></div></div>';
+  }
+
+  // ================================================================ language / theme
+  function initLang() {
+    const saved = recall('mt-lang');
+    const n = (navigator.language || '').toLowerCase();
+    L = I18N[saved] ? saved : n.indexOf('ja') === 0 ? 'ja' : n.indexOf('vi') === 0 ? 'vi' : 'en';
+    $('lang').value = L;
+    $('lang').addEventListener('change', e => { L = e.target.value; store('mt-lang', L); applyLang(); });
+  }
+  function applyLang() {
+    document.documentElement.lang = L;
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+    setThemeIcon();
+    $('membersHint').textContent = t('members_hint');
+    if (!state.data) return;
+    renderUser();
+    renderSyncLine();
+    renderTabs();
+    renderList();
+    renderBulk();
+    const x = byId(state.sel);
+    if (x) { renderDetail(x, true); renderHistory(); renderConversation(x); }
+    if (state.members) renderMembers();
+  }
+  function initTheme() {
+    let th = recall('mt-theme');
+    if (th !== 'dark' && th !== 'light') th = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', th);
+    $('themeBtn').addEventListener('click', () => {
+      const v = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', v);
+      store('mt-theme', v);
+      setThemeIcon();
+    });
+  }
+  function setThemeIcon() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    $('themeBtn').textContent = dark ? '☀' : '☾';
+    $('themeBtn').title = dark ? t('themeLight') : t('themeDark');
+  }
+
+  // ================================================================ load
+  function skeletonList() {
+    $('listBody').innerHTML = Array.from({length: 9}, () =>
+      '<tr class="skel"><td class="c-check"></td><td class="c-status"><span class="sk sk-pill"></span></td>' +
+      '<td class="c-conv"><span class="sk sk-line"></span><span class="sk sk-line short"></span></td>' +
+      '<td class="c-note"><span class="sk sk-line"></span></td><td class="c-time"><span class="sk sk-line tiny"></span></td></tr>').join('');
+  }
+
+  async function load() {
+    try {
+      const data = await run('apiBootstrap');
+      state.data = data;
+      state.threads = data.threads;
+      state.pulse = data.pulse;
+      const ids = new Set(data.threads.map(x => x.id));
+      state.checked.forEach(id => { if (!ids.has(id)) state.checked.delete(id); });
+      renderUser();
+      renderSyncLine();
+      renderTabs();
+      renderList();
+      renderBulk();
+      if (state.sel) {
+        const x = byId(state.sel);
+        if (x) renderDetail(x, true); else select(null);
+      }
+    } catch (e) {
+      $('syncInfo').textContent = '⚠ ' + errText(e);
+      $('syncInfo').className = 'syncline err';
+      $('listBody').innerHTML = '';
+      toast(errText(e), true);
+    }
+  }
+
+  function renderUser() {
+    const d = state.data, me = d.me;
+    $('avatar').textContent = (me.name || me.email).charAt(0);
+    $('userEmail').textContent = me.email;
+    const role = $('userRole');
+    role.textContent = (me.content ? t('role_full') : d.view === 'status' ? t('role_status') : t('role_subject')) +
+      (me.edit ? '' : ' · ' + t('role_readonly')) + (me.admin ? ' · ' + t('admin') : '');
+    role.className = 'role ' + (me.content ? 'full' : 'limited');
+    $('userChip').title = me.email + '\n' + role.textContent;
+    if (d.sheetUrl) { $('sheetBtn').href = d.sheetUrl; $('sheetBtn').classList.remove('hidden'); }
+    $('membersBtn').classList.toggle('hidden', !me.admin);
+    $('userChip').title += '\nMail Threads v' + d.version;
+  }
+
+  function renderSyncLine() {
+    const d = state.data, el = $('syncInfo');
+    el.className = 'syncline';
+    el.textContent = t('lastSync', {t: d.lastSync ? fmtFull(d.lastSync) : '—'}) + '  ·  ' + t('autoSync', {n: d.settings.syncMinutes}) +
+      (d.syncing ? '  ·  ' + t('firstSync') : '');
+    el.title = (d.settings.watch || []).join(', ');
+  }
+
+  // ================================================================ list (drawn in pieces while scrolling)
+  function passes(x, f) {
+    if (f === 'todo') return x.status !== 'done' || x.reopened;
+    if (f === 'reopen') return x.reopened;
+    if (f === 'wait') return x.status === 'wait' && !x.reopened;
+    if (f === 'done') return x.status === 'done' && !x.reopened;
+    if (f === 'third') return x.third;
+    return true;
+  }
+
+  function renderTabs() {
+    $('filters').innerHTML = FILTERS.map(f => {
+      const n = state.threads.filter(x => passes(x, f)).length;
+      return '<button class="tab t-' + f + (f === state.filter ? ' on' : '') + '" data-f="' + f + '" role="tab">' + esc(t('f_' + f)) +
+        '<span class="count' + (n ? ' n' : '') + '">' + n + '</span></button>';
+    }).join('');
+  }
+
+  function applyView() {
+    const words = fold(state.search.trim()).split(/\s+/).filter(Boolean);
+    state.view = state.threads.filter(x => {
+      if (!passes(x, state.filter)) return false;
+      if (!words.length) return true;
+      if (!x._hay) x._hay = fold([subjectOf(x), x.lastFrom, x.lastTo, x.lastCc, x.note, x.by, x.newPeople.join(' ')].join(' '));
+      return words.every(w => x._hay.indexOf(w) >= 0);
+    });
+    const k = state.sort.k, dir = state.sort.desc ? -1 : 1;
+    const val = x => k === 'status' ? RANK[statusKey(x)] : k === 'subject' ? fold(subjectOf(x)) : typeof x[k] === 'number' ? x[k] : fold(x[k]);
+    state.view.sort((a, b) => { const p = val(a), q = val(b); return p < q ? -dir : p > q ? dir : b.lastAt - a.lastAt; });
+  }
+
+  function rowHtml(x) {
+    const cls = [x.id === state.sel ? 'sel' : '', x.reopened ? 'reopen' : '', x.status === 'done' && !x.reopened ? 'done' : ''].filter(Boolean).join(' ');
+    return '<tr data-id="' + esc(x.id) + '" class="' + cls + '">' +
+      '<td class="c-check"><input type="checkbox" data-check' + (state.checked.has(x.id) ? ' checked' : '') + (canEdit() ? '' : ' disabled') + ' aria-label="select"></td>' +
+      '<td class="c-status">' + pill(statusKey(x)) + '</td>' +
+      '<td class="c-conv"><div class="subj" title="' + esc(subjectOf(x)) + '">' + (x.third ? '<span class="warn" title="' + esc(x.newPeople.join(', ')) + '">⚠</span>' : '') +
+        esc(subjectOf(x)) + '</div>' +
+        '<div class="people"><span class="' + (x.oursLast ? 'us' : '') + '">' + esc(x.lastFrom) + '</span> → ' + esc(x.lastTo) +
+        '<span class="tags">✉ ' + x.count + (x.att ? ' · 📎 ' + x.att : '') + '</span></div></td>' +
+      '<td class="c-note"><div class="txt">' + esc(x.note) + '</div></td>' +
+      '<td class="c-time" title="' + esc(fmtFull(x.lastAt)) + '">' + esc(rel(x.lastAt)) + '</td></tr>';
+  }
+
+  /** keep = same filter / search (a refresh): keep how many rows are drawn and the scroll position. */
+  function renderList(keep) {
+    if (!keep) state.shown = CHUNK;
+    applyView();
+    const wrap = $('listWrap'), top = wrap.scrollTop;
+    const n = Math.min(state.shown, state.view.length);
+    $('listBody').innerHTML = state.view.slice(0, n).map(rowHtml).join('') +
+      (n < state.view.length ? '<tr class="more" id="moreRow"><td colspan="5">…</td></tr>' : '');
+    if (keep) wrap.scrollTop = top;
+    watchMore();
+    $('listEmpty').classList.toggle('hidden', state.view.length > 0);
+    $('shown').textContent = t('shown', {n: state.view.length, m: state.threads.length});
+    document.querySelectorAll('#list th.sortable').forEach(th => {
+      th.textContent = t(th.dataset.i18n) + (th.dataset.k === state.sort.k ? (state.sort.desc ? ' ↓' : ' ↑') : '');
+    });
+    const visible = state.view.map(x => x.id);
+    $('checkAll').checked = visible.length > 0 && visible.every(id => state.checked.has(id));
+    $('checkAll').disabled = !canEdit();
+  }
+
+  let moreObserver = null;
+  function watchMore() {
+    if (moreObserver) moreObserver.disconnect();
+    const more = $('moreRow');
+    if (!more || !window.IntersectionObserver) return;
+    moreObserver = new IntersectionObserver(entries => {
+      if (entries.some(en => en.isIntersecting)) showMore(CHUNK);
+    }, {root: $('listWrap'), rootMargin: '400px'});
+    moreObserver.observe(more);
+  }
+  function showMore(count) {
+    const from = Math.min(state.shown, state.view.length);
+    state.shown = Math.min(state.view.length, state.shown + count);
+    const more = $('moreRow');
+    if (more) more.insertAdjacentHTML('beforebegin', state.view.slice(from, state.shown).map(rowHtml).join(''));
+    if (state.shown >= state.view.length && more) more.remove();
+    watchMore();
+  }
+
+  function markSelected() {
+    document.querySelectorAll('#listBody tr.sel').forEach(r => r.classList.remove('sel'));
+    if (!state.sel) return null;
+    const i = state.view.findIndex(x => x.id === state.sel);
+    if (i >= state.shown) showMore(i - state.shown + 20);
+    const row = document.querySelector('#listBody tr[data-id="' + CSS.escape(state.sel) + '"]');
+    if (row) row.classList.add('sel');
+    return row;
+  }
+
+  function refreshRows() {    // after a change: same filter / search, keep scroll
+    renderTabs();
+    renderList(true);
+  }
+
+  // ================================================================ bulk
+  function renderBulk() {
+    const n = state.checked.size;
+    $('bulkBar').classList.toggle('hidden', n === 0);
+    $('bulkCount').textContent = t('selected', {n: n});
+    $('bulkBtns').innerHTML = STATUSES.map(s => '<button class="btn btn-sm" data-s="' + s + '">' + pill(s) + '</button>').join('');
+  }
+
+  async function bulkSet(status) {
+    const ids = Array.from(state.checked);
+    if (!ids.length || state.saving || !canEdit()) return;
+    const ok = await ask(t('c_bulk_title', {n: ids.length}), '<div class="cline">→ ' + pill(status) + '</div>');
+    if (!ok) return;
+    state.saving = true;
+    document.querySelectorAll('#bulkBtns button').forEach(b => { b.disabled = true; });
+    try {
+      const res = await run('apiSetStatusMany', ids, status);
+      Object.keys(res).forEach(id => {
+        const x = byId(id);
+        if (!x) return;
+        Object.assign(x, {status: res[id].status, statusAt: res[id].statusAt, changedAt: res[id].changedAt, by: res[id].by});
+        x.reopened = reopened(x);
+      });
+      state.checked.clear();
+      toast(t('bulk_done', {n: Object.keys(res).length}));
+    } catch (e) {
+      toast(t('save_fail', {e: errText(e)}), true);
+    } finally {
+      state.saving = false;
+      refreshRows();
+      renderBulk();
+      const x = byId(state.sel);
+      if (x) { renderDetail(x, true); loadDetail(x, true); }
+    }
+  }
+
+  // ================================================================ selection + detail
+  function select(id, fromUser) {
+    if (id === state.sel) { if (fromUser) $('main').classList.add('show-detail'); return true; }
+    if (state.dirty && !window.confirm(t('confirm_discard'))) return false;
+    state.sel = id;
+    state.dirty = false;
+    state.histAll = false;
+    markSelected();
+    const x = id ? byId(id) : null;
+    $('detailEmpty').classList.toggle('hidden', !!x);
+    $('detailBody').classList.toggle('hidden', !x);
+    if (!x) { $('main').classList.remove('show-detail'); return true; }
+    if (fromUser) $('main').classList.add('show-detail');
+    $('detail').scrollTop = 0;
+    $('detailBody').classList.remove('fade-in');
+    void $('detailBody').offsetWidth;
+    $('detailBody').classList.add('fade-in');
+    renderDetail(x, false);
+    loadDetail(x);
+    return true;
+  }
+
+  function renderDetail(x, keepNote) {
+    $('dSubject').textContent = subjectOf(x);
+    $('dMeta').innerHTML = pill(statusKey(x)) + '<span>' + esc(t('mails', {n: x.count})) + '</span>' +
+      (x.att ? '<span>📎 ' + esc(t('files', {n: x.att})) + '</span>' : '') +
+      '<span title="' + esc(fmtFull(x.lastAt)) + '">' + esc(t('last_mail', {t: fmtFull(x.lastAt)})) + '</span>';
+    $('dReopen').textContent = t('reopen_banner');
+    $('dReopen').classList.toggle('hidden', !x.reopened);
+    $('dThird').textContent = t('third_banner', {list: x.newPeople.join(', ')});
+    $('dThird').classList.toggle('hidden', !x.third);
+    const edit = canEdit();
+    $('statusBtns').innerHTML = STATUSES.map((s, i) =>
+      '<button class="sbtn s-' + s + (x.status === s ? ' on' : '') + '" data-s="' + s + '"' + (state.saving || !edit ? ' disabled' : '') + '>' +
+      esc(t('s_' + s)) + (edit ? ' <span class="k">' + (i + 1) + '</span>' : '') + '</button>').join('');
+    $('noEdit').textContent = t('no_edit');
+    $('noEdit').classList.toggle('hidden', edit);
+    if (!keepNote || !state.dirty) {
+      $('noteBox').value = x.note;
+      state.dirty = false;
+    }
+    $('noteBox').readOnly = !edit;
+    $('noteBox').classList.toggle('dirty', state.dirty);
+    $('unsaved').classList.toggle('hidden', !state.dirty);
+    $('saveNoteBtn').disabled = state.saving || !edit;
+    $('saveNoteBtn').classList.toggle('hidden', !edit);
+    $('noteInfo').textContent = x.changedAt ? t('last_change', {t: fmtFull(x.changedAt * 1000), who: x.by}) :
+      t('not_tracked') + (edit ? '  ·  ' + t('ctrl_enter') : '');
+  }
+
+  // ---------------------------------------------------------------- status / note (always confirmed first)
+  async function askStatus(status) {
+    const x = byId(state.sel);
+    if (!x || !canEdit() || confirmDone) return;
+    const note = $('noteBox').value;
+    let body = '<div class="csubj">' + esc(subjectOf(x)) + '</div><div class="cline">' + pill(statusKey(x)) + ' <span class="arrow">→</span> ' + pill(status) + '</div>';
+    if (note !== x.note) body += noteDiff(x.note, note);
+    if (await ask(t('c_status_title'), body)) setStatus(status, note, false);
+  }
+
+  async function askNote() {
+    const x = byId(state.sel);
+    if (!x || !canEdit() || confirmDone) return;
+    const note = $('noteBox').value;
+    if (await ask(t('c_note_title'), '<div class="csubj">' + esc(subjectOf(x)) + '</div>' + noteDiff(x.note, note))) setStatus(x.status, note, true);
+  }
+
+  /** Status (status time = now) or noteOnly (status and its time kept). Shown at once, confirmed by the server. */
+  async function setStatus(status, note, noteOnly) {
+    const x = byId(state.sel);
+    if (!x) return;
+    if (state.saving) { state.queued = {id: x.id, status: status, note: note, noteOnly: !!noteOnly}; return; }
+    const before = {status: x.status, note: x.note, statusAt: x.statusAt, changedAt: x.changedAt, by: x.by, reopened: x.reopened};
+    if (!noteOnly) { x.status = status; x.statusAt = Date.now() / 1000; }
+    x.note = note;
+    x._hay = null;
+    x.reopened = reopened(x);
+    state.saving = true;
+    state.dirty = false;
+    renderDetail(x, false);
+    refreshRows();
+    try {
+      const r = await run('apiSetStatus', x.id, x.status, note, !!noteOnly);
+      Object.assign(x, {status: r.status, note: r.note, statusAt: r.statusAt, changedAt: r.changedAt, by: r.by});
+      x.reopened = reopened(x);
+      toast(noteOnly ? t('note_saved') : t('saved', {s: t('s_' + r.status)}));
+    } catch (e) {
+      Object.assign(x, before);
+      toast(t('save_fail', {e: errText(e)}), true);
+    } finally {
+      state.saving = false;
+      if (state.sel === x.id) { renderDetail(x, true); loadDetail(x, true); }
+      refreshRows();
+      const q = state.queued;
+      state.queued = null;
+      if (q && q.id === state.sel) setStatus(q.status, q.note, q.noteOnly);
+    }
+  }
+
+  // ---------------------------------------------------------------- detail data: history + mails in ONE call
+  function detailKey(x) { return x.id + ':' + x.lastAt + ':' + x.count; }
+
+  /** historyOnly: after a status / note change only the history is fetched again (the mails stay). */
+  async function loadDetail(x, historyOnly) {
+    if (historyOnly && state.detail[x.id] && state.detail[x.id].key === detailKey(x)) {
+      const hreq = ++state.hreq;
+      try {
+        const h = await run('apiHistory', x.id);
+        if (hreq !== state.hreq || state.sel !== x.id) return;
+        state.history = h;
+        state.detail[x.id].history = h;
+        renderHistory();
+      } catch (e) { /* keep the old list */ }
+      return;
+    }
+    const req = ++state.req;
+    const key = detailKey(x);
+    let d = state.detail[x.id];
+    if (!d || d.key !== key) {
+      state.msgs = null;
+      $('convInfo').textContent = '';
+      $('conv').innerHTML = state.data.view === 'status' ? lockBox(t('lock_status')) :
+        '<div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>'.repeat(2);
+      $('activity').innerHTML = '<li><span class="sk sk-line"></span></li>';
+    }
+    try {
+      if (!d || d.key !== key) {
+        d = await run('apiDetail', x.id);
+        d.key = key;
+        state.detail[x.id] = d;
+        if (d.mail) state.mail[d.mail.id] = d.mail;
+      }
+      if (req !== state.req || state.sel !== x.id) return;
+      state.history = d.history;
+      renderHistory();
+      state.msgs = d.msgs;
+      renderConversation(x);
+    } catch (e) {
+      if (req !== state.req) return;
+      $('activity').innerHTML = '<li class="muted">' + esc(errText(e)) + '</li>';
+      $('conv').innerHTML = '<div class="lock">⚠ ' + esc(errText(e)) + '</div>';
+    }
+  }
+
+  function renderHistory() {
+    const rows = state.history || [];
+    const list = state.histAll ? rows : rows.slice(0, HISTORY_SHORT);
+    $('activity').innerHTML = rows.length ? list.map(h =>
+      '<li><span>' + pill(h.status === 'doing' ? 'doing' : h.status).replace('p-doing', 'p-new') + '</span>' +
+      '<span class="who">' + esc(fmtFull(h.at * 1000)) + ' · ' + esc(h.by) + (h.pc && h.pc !== 'web' ? ' (' + esc(h.pc) + ')' : '') + '</span>' +
+      (h.note ? '<span class="n">' + esc(h.note) + '</span>' : '') + '</li>').join('')
+      : '<li class="muted">' + esc(t('no_activity')) + '</li>';
+    const more = rows.length > HISTORY_SHORT;
+    $('activityAll').classList.toggle('hidden', !more);
+    $('activityAll').textContent = state.histAll ? t('show_less') : t('show_all', {n: rows.length});
+  }
+
+  // ---------------------------------------------------------------- conversation
+  function lockBox(text) { return '<div class="lock"><div class="big">🔒</div>' + esc(text) + '</div>'; }
+
+  function renderConversation(x) {
+    const d = state.data;
+    if (d.view === 'status') { $('conv').innerHTML = lockBox(t('lock_status')); return; }
+    if (state.msgs === null) return;
+    if (!state.msgs) { $('conv').innerHTML = lockBox(t('too_long')); return; }
+    const tree = buildTree(state.msgs);
+    const rootSub = tree.length ? cleanSubject(tree[0].m.subject) : '';
+    const newest = tree.slice().sort((a, b) => b.m.at - a.m.at)[0];
+    $('convInfo').textContent = '· ' + t('mails', {n: tree.length});
+    const content = d.me.content;
+    $('conv').innerHTML = (content ? '' : lockBox(t('lock_content'))) + tree.map(n => {
+      const m = n.m, changed = n.depth > 0 && cleanSubject(m.subject) !== rootSub;
+      const files = m.files || [];
+      const dir = m.ours ? 'out' : 'in';
+      const snippet = content ? String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+      const head = '<div class="msg-head"' + (content ? ' role="button" tabindex="0" aria-label="' + esc(t('expand')) + '"' : '') + '>' +
+        (content ? '<span class="chev" aria-hidden="true">›</span>' : '') +
+        '<span class="dirb ' + dir + '">' + (m.ours ? '→ ' + esc(t('sent')) : '← ' + esc(t('received'))) + '</span>' +
+        '<span class="msg-from">' + esc(m.fromName && m.fromName !== m.from ? m.fromName + ' <' + m.from + '>' : m.from) + '</span>' +
+        '<span class="msg-time" title="' + esc(fmtFull(m.at)) + '">' + esc(fmtFull(m.at)) + '</span>' +
+        '<div class="msg-to">' + esc(t('to')) + ': ' + esc(m.to.join(', ') || '—') + (m.cc.length ? '  ·  ' + esc(t('cc')) + ': ' + esc(m.cc.join(', ')) : '') + '</div>' +
+        (changed ? '<div class="msg-sub">✱ ' + esc(m.subject) + '</div>' : '') +
+        (snippet ? '<div class="msg-snip">' + esc(snippet) + '</div>' : '') + '</div>';
+      const body = content ? '<div class="msg-wrap"><div class="msg-inner"><div class="msg-body">' + (m.html ? '<div class="msg-html"></div>' : '') +
+        '<pre class="msg-text' + (m.html ? ' has-html' : '') + '">' + esc(m.text || t('no_text')) + '</pre>' +
+        (files.length ? '<div class="msg-files">' + files.map(f => {
+          const ext = (String(f.name).split('.').pop() || '').toLowerCase();
+          const acts = f.blocked ? '<span class="blocked" title="' + esc(t('file_blocked_tip')) + '">' + esc(t('file_blocked')) + '</span>'
+            : (VIEW_TYPES[ext] ? '<button class="link" data-act="open" data-i="' + f.i + '">' + esc(t('open_file')) + '</button>' : '') +
+              '<button class="link" data-act="save" data-i="' + f.i + '">' + esc(t('download')) + '</button>';
+          return '<span class="file' + (f.blocked ? ' is-blocked' : '') + '"><span class="kind">' + esc(KIND[ext] || ext.toUpperCase() || 'FILE') + '</span>' +
+            '<span class="fname">' + esc(f.name) + '</span><span class="muted">' + esc(size(f.size)) + '</span>' + acts + '</span>';
+        }).join('') + '</div>' : '') + '</div></div></div>' : '';
+      return '<div class="msg ' + dir + (content ? '' : ' nobody') + (content && n === newest ? ' open' : '') + '" data-mid="' + esc(m.id) +
+        '" style="margin-left:' + Math.min(n.depth, 4) * 14 + 'px">' + head + body + '</div>';
+    }).join('');
+    if (content) document.querySelectorAll('#conv .msg.open').forEach(openHtml);
+  }
+
+  function toggleCard(card) {
+    if (card.classList.contains('nobody')) return;
+    card.classList.toggle('open');
+    if (card.classList.contains('open')) openHtml(card);
+  }
+
+  /** Same rule as the desktop tool: parent = In-Reply-To if we have it, else the nearest reference, else the root. */
+  function buildTree(msgs) {
+    msgs = msgs.slice().sort((a, b) => a.at - b.at);
+    if (!msgs.length) return [];
+    const by = {};
+    msgs.forEach(m => { by[m.mid] = m; });
+    const root = msgs[0], kids = {}, parentOf = {};
+    msgs.slice(1).forEach(m => {
+      if (m.mid === root.mid) return;
+      let p = by[m.irt] && m.irt !== m.mid ? m.irt : null;
+      if (!p) p = (m.refs || []).slice().reverse().filter(r => by[r] && r !== m.mid)[0] || root.mid;
+      const seen = {}; seen[m.mid] = true;
+      for (let q = p; q && q !== root.mid; q = parentOf[q]) {
+        if (seen[q]) { p = root.mid; break; }   // broken headers that form a loop -> under the root
+        seen[q] = true;
+      }
+      parentOf[m.mid] = p;
+      (kids[p] = kids[p] || []).push(m);
+    });
+    const out = [], placed = new Set();
+    (function walk(m, depth) {
+      if (placed.has(m)) return;
+      placed.add(m);
+      out.push({m: m, depth: depth});
+      (kids[m.mid] || []).forEach(k => walk(k, depth + 1));
+    })(root, 0);
+    msgs.forEach(m => { if (!placed.has(m)) out.push({m: m, depth: 1}); });   // never lose a mail
+    return out;
+  }
+
+  // ---------------------------------------------------------------- original mail (HTML) in a locked frame
+  function msgOf(card) { return (state.msgs || []).filter(m => m.id === card.dataset.mid)[0] || null; }
+
+  async function openHtml(card) {
+    const m = msgOf(card), box = card.querySelector('.msg-html');
+    if (!m || !m.html || !box || box.dataset.state) return;
+    box.dataset.state = 'loading';
+    box.innerHTML = '<div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-line short"></span></div>';
+    const threadId = state.sel;
+    try {
+      let res = state.mail[m.id];
+      if (!res) {
+        res = await run('apiMail', threadId, m.id);
+        state.mail[m.id] = res;
+      }
+      if (state.sel !== threadId || !box.isConnected) return;
+      if (!res.html) { card.classList.add('textmode'); box.remove(); return; }
+      box.dataset.state = 'ready';
+      drawHtml(card, box, res, {remote: false, hideq: res.quoted && (state.msgs || []).length > 1, text: false});
+    } catch (e) {
+      box.dataset.state = '';
+      box.innerHTML = '<div class="lock">⚠ ' + esc(errText(e)) + '</div>';
+    }
+  }
+
+  function drawHtml(card, box, res, opts) {
+    const tools = [];
+    if (res.quoted) tools.push('<button class="chip-btn" data-tool="quoted">' + esc(opts.hideq ? t('show_quoted') : t('hide_quoted')) + '</button>');
+    if (res.remote && !opts.remote) tools.push('<button class="chip-btn" data-tool="images" title="' + esc(t('images_note')) + '">🖼 ' + esc(t('load_images')) + '</button>');
+    tools.push('<button class="chip-btn" data-tool="text">' + esc(opts.text ? t('html_version') : t('text_version')) + '</button>');
+    if (res.skipped) tools.push('<span class="muted">' + esc(t('skipped_images', {n: res.skipped})) + '</span>');
+    box.innerHTML = '<div class="mail-tools">' + tools.join('') + '</div>' +
+      '<div class="mail-paper"><iframe class="mail-frame" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" ' +
+      'referrerpolicy="no-referrer" title="mail"></iframe></div>';
+    box._opts = opts;
+    box._res = res;
+    card.classList.toggle('textmode', opts.text);
+    const frame = box.querySelector('iframe');
+    frame.addEventListener('load', () => {
+      fitFrame(frame);
+      try { frame.contentDocument.querySelectorAll('img').forEach(img => img.addEventListener('load', () => fitFrame(frame))); } catch (e) { /* ignore */ }
+    });
+    frame.srcdoc = mailDoc(res.html, opts);
+  }
+
+  /** The mail inside its frame: no scripts (sandbox), nothing from the internet unless asked (CSP). */
+  function mailDoc(html, opts) {
+    const csp = "default-src 'none'; img-src data:" + (opts.remote ? ' https: http:' : '') + "; style-src 'unsafe-inline'; font-src data:; media-src data:";
+    return '<!DOCTYPE html><html class="' + (opts.hideq ? 'mt-hideq' : '') + '"><head><meta charset="utf-8">' +
+      '<meta http-equiv="Content-Security-Policy" content="' + csp + '"><base target="_blank"><style>' + FRAME_CSS + '</style></head><body>' +
+      html + '</body></html>';
+  }
+
+  /** Frame height = the mail's real height. It is collapsed for a moment before measuring: a page is never
+      reported smaller than its frame, so without this the frame could grow (quoted text shown) but never shrink. */
+  function fitFrame(frame) {
+    const pane = $('detail'), top = pane.scrollTop;
+    try {
+      const doc = frame.contentDocument;
+      frame.style.height = '1px';
+      const h = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+      frame.style.height = Math.max(40, h) + 4 + 'px';
+    } catch (e) {
+      frame.style.height = '520px';
+    }
+    pane.scrollTop = top;   // measuring must not move the panel
+  }
+
+  function mailTool(btn) {
+    const box = btn.closest('.msg-html'), card = btn.closest('.msg');
+    const opts = box._opts, res = box._res, tool = btn.dataset.tool;
+    if (tool === 'quoted') {
+      opts.hideq = !opts.hideq;
+      const frame = box.querySelector('iframe');
+      try { frame.contentDocument.documentElement.classList.toggle('mt-hideq', opts.hideq); fitFrame(frame); } catch (e) { /* redrawn below */ }
+      btn.textContent = opts.hideq ? t('show_quoted') : t('hide_quoted');
+      return;
+    }
+    if (tool === 'images') opts.remote = true;
+    if (tool === 'text') opts.text = !opts.text;
+    drawHtml(card, box, res, opts);
+  }
+
+  // ---------------------------------------------------------------- attachments
+  function safeName(name) {
+    return String(name || 'file').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '_').slice(0, 180) || 'file';
+  }
+
+  async function fileAction(btn) {
+    const card = btn.closest('.msg'), act = btn.dataset.act, i = Number(btn.dataset.i);
+    if (btn.disabled) return;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '…';
+    try {
+      const f = await run('apiFile', state.sel, card.dataset.mid, i);
+      const bin = atob(f.data), bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      const ext = (String(f.name).split('.').pop() || '').toLowerCase();
+      const viewType = act === 'open' ? VIEW_TYPES[ext] : null;
+      const url = URL.createObjectURL(new Blob([bytes], {type: viewType || 'application/octet-stream'}));
+      let opened = null;
+      if (viewType) {
+        opened = window.open(url, '_blank');
+        if (opened) { try { opened.opener = null; } catch (e) { /* ignore */ } }
+      }
+      if (!opened) {   // download (or the browser blocked the new tab)
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = safeName(f.name);
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      toast(errText(e), true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
+  // ================================================================ members (admins)
+  async function openMembers() {
+    $('members').classList.remove('hidden');
+    requestAnimationFrame(() => $('members').classList.add('show'));
+    $('membersBody').innerHTML = '<tr><td colspan="7"><span class="sk sk-line"></span></td></tr>';
+    try {
+      state.members = await run('apiUsers');
+      renderMembers();
+    } catch (e) {
+      $('membersBody').innerHTML = '<tr><td colspan="7" class="muted">' + esc(errText(e)) + '</td></tr>';
+    }
+  }
+  function closeMembers() {
+    $('members').classList.remove('show');
+    $('members').classList.add('hidden');
+  }
+
+  function sw(field, on, disabled) {
+    return '<label class="switch' + (disabled ? ' off' : '') + '"><input type="checkbox" data-f="' + field + '"' + (on ? ' checked' : '') +
+      (disabled ? ' disabled' : '') + '><span></span></label>';
+  }
+
+  function renderMembers() {
+    const v = state.members;
+    $('membersBody').innerHTML = v.users.map(u => {
+      const lockWhy = u.owner ? t('locked_owner') : u.email === v.me ? t('locked_self') : u.locked ? t('locked_admin') : '';
+      const dis = !!lockWhy;
+      return '<tr data-email="' + esc(u.email) + '" class="' + (u.active ? '' : 'inactive') + '">' +
+        '<td class="m-email"><div>' + esc(u.email) + '</div><div class="m-badges">' +
+          (u.owner ? '<span class="badge-s owner">' + esc(t('owner_badge')) + '</span>' : '') +
+          (u.email === v.me ? '<span class="badge-s">' + esc(t('you')) + '</span>' : '') +
+          (dis ? '<span class="lock-i" title="' + esc(lockWhy) + '">🔒</span>' : '') + '</div></td>' +
+        '<td><input class="m-name" data-f="name" maxlength="60" value="' + esc(u.name) + '"' + (dis ? ' disabled' : '') + '></td>' +
+        '<td><select data-f="role"' + (dis || !v.canGrantAdmin ? ' disabled' : '') + '>' +
+          '<option value="member"' + (u.role === 'member' ? ' selected' : '') + '>' + esc(t('role_member')) + '</option>' +
+          '<option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>' + esc(t('role_admin')) + '</option></select></td>' +
+        '<td class="c-sw">' + sw('active', u.active, dis) + '</td>' +
+        '<td class="c-sw">' + sw('content', u.content, dis) + '</td>' +
+        '<td class="c-sw">' + sw('edit', u.edit, dis) + '</td>' +
+        '<td class="m-acts">' + (dis ? '' : '<button class="btn btn-primary btn-sm hidden" data-act="save">' + esc(t('save')) + '</button>' +
+          '<button class="icon-btn danger" data-act="remove" title="' + esc(t('remove')) + '">🗑</button>') + '</td></tr>';
+    }).join('');
+  }
+
+  function memberOf(tr) {
+    return state.members.users.filter(u => u.email === tr.dataset.email)[0];
+  }
+  function rowValues(tr) {
+    const u = memberOf(tr), get = f => tr.querySelector('[data-f="' + f + '"]');
+    return {email: u.email, name: get('name').value.trim(), role: get('role').value, active: get('active').checked,
+            content: get('content').checked, edit: get('edit').checked};
+  }
+  function memberChanges(u, n) {
+    const label = {name: t('col_name'), role: t('col_role'), active: t('perm_active'), content: t('perm_content'), edit: t('perm_edit')};
+    const show = (k, v) => k === 'role' ? t('role_' + v) : typeof v === 'boolean' ? (v ? '✔' : '✕') : (v || t('empty_note'));
+    return Object.keys(label).filter(k => u[k] !== n[k]).map(k =>
+      '<div class="cline"><b>' + esc(label[k]) + '</b>: ' + esc(show(k, u[k])) + ' <span class="arrow">→</span> ' + esc(show(k, n[k])) + '</div>').join('');
+  }
+
+  async function saveMember(tr) {
+    const u = memberOf(tr), n = rowValues(tr);
+    const changes = memberChanges(u, n);
+    if (!changes || !(await ask(t('c_user_title', {email: u.email}), changes))) return;
+    try {
+      state.members = await run('apiSaveUser', n);
+      renderMembers();
+      toast(t('saved_user', {email: u.email}));
+    } catch (e) { toast(errText(e), true); }
+  }
+
+  async function removeMember(tr) {
+    const u = memberOf(tr);
+    if (!(await ask(t('c_remove_title', {email: u.email}), '<div class="cline">' + esc(t('c_remove_body')) + '</div>'))) return;
+    try {
+      state.members = await run('apiRemoveUser', u.email);
+      renderMembers();
+      toast(t('removed_user', {email: u.email}));
+    } catch (e) { toast(errText(e), true); }
+  }
+
+  async function addMember() {
+    const email = $('addEmail').value.trim().toLowerCase();
+    if (!/^[^@\s]+@monotos\.biz$/.test(email)) { toast(t('err_E_EMAIL'), true); $('addEmail').focus(); return; }
+    const n = {email: email, name: $('addName').value.trim(), role: 'member', active: true,
+               content: $('addContent').checked, edit: $('addEdit').checked};
+    const body = '<div class="cline">' + esc(t('perm_content')) + ': ' + (n.content ? '✔' : '✕') + '  ·  ' + esc(t('perm_edit')) + ': ' + (n.edit ? '✔' : '✕') + '</div>';
+    if (!(await ask(t('c_add_title', {email: email}), body))) return;
+    try {
+      state.members = await run('apiSaveUser', n);
+      renderMembers();
+      $('addEmail').value = '';
+      $('addName').value = '';
+      toast(t('added_user', {email: email}));
+    } catch (e) { toast(errText(e), true); }
+  }
+
+  // ================================================================ right-click menu
+  function openMenu(px, py) {
+    const x = byId(state.sel);
+    if (!x || !canEdit()) return;
+    const menu = $('ctxMenu');
+    menu.innerHTML = STATUSES.map(s => '<button data-s="' + s + '">' + pill(s) + (x.status === s ? ' ✓' : '') + '</button>').join('');
+    menu.classList.remove('hidden');
+    menu.style.left = Math.min(px, window.innerWidth - menu.offsetWidth - 8) + 'px';
+    menu.style.top = Math.min(py, window.innerHeight - menu.offsetHeight - 8) + 'px';
+  }
+  function closeMenu() { $('ctxMenu').classList.add('hidden'); }
+
+  // ================================================================ export (CSV that Excel opens: UTF-8 with BOM)
+  function exportCsv() {
+    const head = [t('col_status'), t('col_conv'), t('csv_from'), t('csv_to'), 'Cc', t('col_time'), t('csv_count'), t('csv_files'),
+                  t('col_note'), t('csv_by'), t('csv_third')];
+    const cell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const lines = [head.map(cell).join(',')].concat(state.view.map(x => [
+      t('s_' + statusKey(x)), subjectOf(x), x.lastFrom, x.lastTo, x.lastCc, fmtFull(x.lastAt), x.count, x.att, x.note, x.by,
+      x.newPeople.join(', ')].map(cell).join(',')));
+    const blob = new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
+    const a = document.createElement('a'), d = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = 'mail_threads_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  // ================================================================ sync / live refresh
+  async function syncNow() {
+    const btn = $('syncBtn');
+    btn.disabled = true;
+    btn.classList.add('spinning');
+    btn.lastElementChild.textContent = t('syncing');
+    try {
+      const r = await run('apiSync');
+      if (r && r.busy) toast(t('sync_busy'));
+      else toast(t('sync_ok', {n: r.changed}) + (r.done ? '' : t('sync_more')));
+      await load();
+    } catch (e) {
+      toast(t('sync_fail', {e: errText(e)}), true);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('spinning');
+      btn.lastElementChild.textContent = t('sync');
+    }
+  }
+
+  // ---------------------------------------------------------------- live updates from other people
+  let polling = false, pollTimer = null;
+
+  /** Asks the server what changed since this page's last state; applies only those changes. */
+  async function poll() {
+    if (polling || document.hidden || state.saving || !state.data || confirmDone) return;
+    polling = true;
+    try {
+      const parts = String(state.pulse).split(':');
+      const r = await run('apiPoll', parts[0], Number(parts[1]));
+      state.data.lastSync = r.lastSync;
+      state.data.syncing = r.syncing;
+      if (r.reload) {
+        await reloadList();
+      } else if (r.events.length) {
+        applyEvents(r.events, r.save + ':' + r.ev);
+      } else {
+        state.pulse = r.save + ':' + r.ev;
+      }
+      renderSyncLine();
+    } catch (e) {
+      /* offline for a moment: next time */
+    } finally {
+      polling = false;
+    }
+  }
+
+  async function reloadList() {
+    const data = await run('apiBootstrap');
+    const changed = new Set(data.threads.filter(n => {
+      const o = byId(n.id);
+      return !o || o.status !== n.status || o.note !== n.note || o.lastAt !== n.lastAt || o.reopened !== n.reopened;
+    }).map(n => n.id));
+    state.data = data;
+    state.threads = data.threads;
+    state.pulse = data.pulse;
+    refreshRows();
+    flash(changed);
+    const x = byId(state.sel);
+    if (x) { renderDetail(x, true); loadDetail(x, true); }
+  }
+
+  /** Changes made by others (or by this page: applying them again changes nothing). */
+  function applyEvents(events, pulse) {
+    const changed = new Set();
+    let unknown = false;
+    events.forEach(e => {
+      const x = byId(e.tid) || byId(e.key);
+      if (!x) { unknown = true; return; }       // e.g. a change from the desktop tool: matched by Message-ID on the server
+      if (e.at < (x.changedAt || 0)) return;   // an older change that arrived late
+      if (e.at === x.changedAt && e.status === x.status && e.note === x.note) return;   // already shown (e.g. our own save)
+      Object.assign(x, {status: e.status, note: e.note, statusAt: e.status_at || e.at, changedAt: e.at, by: e.by, _hay: null});
+      x.reopened = reopened(x);
+      changed.add(x.id);
+      if (x.id === state.sel && state.history) {
+        if (!state.history.some(h => h.at === e.at && h.by === e.by && h.status === e.status && h.note === e.note)) {
+          state.history.unshift({at: e.at, by: e.by, status: e.status, note: e.note, pc: e.pc});
+          if (state.detail[x.id]) state.detail[x.id].history = state.history;
+        }
+      }
+    });
+    if (unknown) { reloadList(); return; }
+    state.pulse = pulse;
+    if (!changed.size) return;
+    refreshRows();
+    flash(changed);
+    const x = byId(state.sel);
+    if (x && changed.has(x.id)) { renderDetail(x, true); renderHistory(); }   // a note being typed is kept
+  }
+
+  /** Rows changed by someone else light up for a moment. */
+  function flash(ids) {
+    ids.forEach(id => {
+      const row = document.querySelector('#listBody tr[data-id="' + CSS.escape(id) + '"]');
+      if (!row) return;
+      row.classList.remove('flash');
+      void row.offsetWidth;
+      row.classList.add('flash');
+    });
+  }
+
+  /** Every POLL_MS while the page is visible; at once when the person comes back to it. */
+  function startPolling() {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(poll, POLL_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+    window.addEventListener('focus', () => poll());
+  }
+
+  // ================================================================ events
+  function moveSelection(step) {
+    const i = state.view.findIndex(x => x.id === state.sel);
+    const next = state.view[Math.max(0, Math.min(state.view.length - 1, i < 0 ? 0 : i + step))];
+    if (next && select(next.id)) { const row = markSelected(); if (row) row.scrollIntoView({block: 'nearest'}); }
+  }
+
+  let searchTimer = null;
+  function wire() {
+    $('filters').addEventListener('click', e => {
+      const b = e.target.closest('.tab');
+      if (!b) return;
+      state.filter = b.dataset.f;
+      renderTabs();
+      renderList();
+      $('listWrap').scrollTop = 0;
+    });
+    $('search').addEventListener('input', e => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { state.search = e.target.value; renderList(); $('listWrap').scrollTop = 0; }, 120);
+    });
+    document.querySelector('#list thead').addEventListener('click', e => {
+      const th = e.target.closest('th.sortable');
+      if (!th) return;
+      const k = th.dataset.k;
+      state.sort = state.sort.k === k ? {k: k, desc: !state.sort.desc} : {k: k, desc: k === 'lastAt'};
+      renderList();
+    });
+    $('checkAll').addEventListener('change', e => {
+      state.view.forEach(x => { if (e.target.checked) state.checked.add(x.id); else state.checked.delete(x.id); });
+      renderList(true);
+      renderBulk();
+    });
+    const body = $('listBody');
+    body.addEventListener('click', e => {
+      const tr = e.target.closest('tr[data-id]');
+      if (!tr) return;
+      if (e.target.matches('input[data-check]')) {
+        if (e.target.checked) state.checked.add(tr.dataset.id); else state.checked.delete(tr.dataset.id);
+        renderBulk();
+        const visible = state.view.map(x => x.id);
+        $('checkAll').checked = visible.every(id => state.checked.has(id));
+        return;
+      }
+      select(tr.dataset.id, true);
+    });
+    body.addEventListener('dblclick', e => { const tr = e.target.closest('tr[data-id]'); if (tr && select(tr.dataset.id, true) && canEdit()) $('noteBox').focus(); });
+    body.addEventListener('contextmenu', e => {
+      const tr = e.target.closest('tr[data-id]');
+      if (!tr) return;
+      e.preventDefault();
+      if (select(tr.dataset.id)) openMenu(e.clientX, e.clientY);
+    });
+    $('bulkBtns').addEventListener('click', e => { const b = e.target.closest('button'); if (b) bulkSet(b.dataset.s); });
+    $('bulkClear').addEventListener('click', () => { state.checked.clear(); renderList(true); renderBulk(); });
+    $('ctxMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; closeMenu(); askStatus(b.dataset.s); });
+    document.addEventListener('click', e => { if (!e.target.closest('#ctxMenu')) closeMenu(); });
+    window.addEventListener('resize', closeMenu);
+    $('listWrap').addEventListener('scroll', closeMenu);
+    $('statusBtns').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) askStatus(b.dataset.s); });
+    $('noteBox').addEventListener('input', () => {
+      const x = byId(state.sel);
+      state.dirty = !!x && $('noteBox').value !== x.note;
+      $('noteBox').classList.toggle('dirty', state.dirty);
+      $('unsaved').classList.toggle('hidden', !state.dirty);
+    });
+    $('noteBox').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); askNote(); }
+    });
+    $('saveNoteBtn').addEventListener('click', askNote);
+    $('activityAll').addEventListener('click', () => { state.histAll = !state.histAll; renderHistory(); });
+    $('conv').addEventListener('click', e => {
+      const fileBtn = e.target.closest('button[data-act]');
+      if (fileBtn) { fileAction(fileBtn); return; }
+      const tool = e.target.closest('button[data-tool]');
+      if (tool) { mailTool(tool); return; }
+      const h = e.target.closest('.msg-head');
+      if (h) toggleCard(h.parentElement);
+    });
+    $('conv').addEventListener('keydown', e => {
+      const h = e.target.closest('.msg-head');
+      if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); toggleCard(h.parentElement); }
+    });
+    let fitTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(fitTimer);
+      fitTimer = setTimeout(() => document.querySelectorAll('#conv iframe.mail-frame').forEach(fitFrame), 150);
+    });
+    $('backBtn').addEventListener('click', () => $('main').classList.remove('show-detail'));
+    $('syncBtn').addEventListener('click', syncNow);
+    $('exportBtn').addEventListener('click', exportCsv);
+    // confirm dialog
+    $('confirmYes').addEventListener('click', () => closeConfirm(true));
+    $('confirmNo').addEventListener('click', () => closeConfirm(false));
+    $('confirm').addEventListener('click', e => { if (e.target === $('confirm')) closeConfirm(false); });
+    // members
+    $('membersBtn').addEventListener('click', openMembers);
+    $('membersClose').addEventListener('click', closeMembers);
+    $('members').addEventListener('click', e => { if (e.target === $('members')) closeMembers(); });
+    $('addBtn').addEventListener('click', addMember);
+    $('addEmail').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addMember(); } });
+    $('membersBody').addEventListener('input', e => {
+      const tr = e.target.closest('tr[data-email]');
+      if (!tr) return;
+      const btn = tr.querySelector('[data-act="save"]');
+      if (btn) btn.classList.toggle('hidden', !memberChanges(memberOf(tr), rowValues(tr)));
+    });
+    $('membersBody').addEventListener('change', e => {
+      const tr = e.target.closest('tr[data-email]');
+      if (!tr) return;
+      const btn = tr.querySelector('[data-act="save"]');
+      if (btn) btn.classList.toggle('hidden', !memberChanges(memberOf(tr), rowValues(tr)));
+    });
+    $('membersBody').addEventListener('click', e => {
+      const b = e.target.closest('button[data-act]');
+      if (!b) return;
+      const tr = b.closest('tr[data-email]');
+      if (b.dataset.act === 'save') saveMember(tr); else removeMember(tr);
+    });
+    document.addEventListener('keydown', e => {
+      if (confirmDone) {     // the confirm dialog has the keyboard
+        if (e.key === 'Escape') { e.preventDefault(); closeConfirm(false); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (confirmArmed && !e.repeat) closeConfirm(true); }
+        return;
+      }
+      if (e.key === 'Escape') {
+        closeMenu();
+        if (!$('members').classList.contains('hidden')) { closeMembers(); return; }
+        if (typing(document.activeElement)) document.activeElement.blur();
+        return;
+      }
+      if (!$('members').classList.contains('hidden')) return;
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest && e.target.closest('.msg-head')) return;
+      if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); moveSelection(1); return; }
+      if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); moveSelection(-1); return; }
+      if (e.key === 'Enter' && state.sel && canEdit()) { e.preventDefault(); $('noteBox').focus(); return; }
+      const n = ['1', '2', '3'].indexOf(e.key);
+      if (n >= 0 && state.sel) { e.preventDefault(); askStatus(STATUSES[n]); }
+    });
+    window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+  }
+
+  initLang();
+  initTheme();
+  applyLang();
+  wire();
+  skeletonList();
+  load();
+  startPolling();
+  setInterval(() => { if (state.data && !document.hidden) refreshRows(); }, 60000);   // "5 min ago" stays right
+})();
+</script>

@@ -6,6 +6,15 @@ myenv/
 
 # Secrets
 .env
+.env.*
+*.key
+
+# Local databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
 
 # Macaron Register native host manifest (machine-specific, written by install.bat)
 extensions/macaron_register/host/com.daito.macaron_register.json

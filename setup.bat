@@ -31,7 +31,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-"myenv\Scripts\python.exe" -c "import cv2, numpy, onnxruntime, docx, reportlab, customtkinter, PIL, pandas, openpyxl, requests, selenium, pymysql, tksheet; print('[OK] Libraries')"
+"myenv\Scripts\python.exe" -c "import cv2, numpy, onnxruntime, docx, reportlab, customtkinter, PIL, pandas, openpyxl, requests, selenium, pymysql, tksheet, bs4; print('[OK] Libraries')"
 if errorlevel 1 (
   echo [X] A library does not load - see the error above.
   pause

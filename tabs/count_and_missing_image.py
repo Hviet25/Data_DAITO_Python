@@ -5,7 +5,6 @@ import pandas as pd
 import customtkinter as ctk
 from pathlib import Path
 from tkinter import filedialog, messagebox
-from tabs.authority import Authority
 
 
 class CountMissingImageTab(ctk.CTkFrame):
@@ -130,7 +129,6 @@ class CountMissingImageTab(ctk.CTkFrame):
             sticky="nsew"
         )
 
-        Authority.add(self, 3, "Tyler")
 
     def create_stat_box(self, parent, title, initial_val, col):
         frame = ctk.CTkFrame(

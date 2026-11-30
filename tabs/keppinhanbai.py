@@ -4,7 +4,6 @@ from datetime import datetime
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
 import pandas as pd
-from tabs.authority import Authority
 
 
 class KeppinHanbaiTab(ctk.CTkFrame):
@@ -124,7 +123,6 @@ class KeppinHanbaiTab(ctk.CTkFrame):
         self.btn_start.grid(row=0, column=0, padx=15, pady=15, sticky="ew")
         self.txt_log = ctk.CTkTextbox(self.action_card,  corner_radius=8,  border_width=1,  border_color="gray30")
         self.txt_log.grid(row=1, column=0, padx=15, pady=(0, 15), sticky="nsew")
-        Authority.add(self, 3, "Tyler")
 
     def log(self, text):
         self.txt_log.insert("end", text + "\n")

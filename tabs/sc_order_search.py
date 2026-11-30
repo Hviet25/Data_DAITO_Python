@@ -6,6 +6,8 @@ Each search runs, on one connection:
   1. edi.t_order_direct (+ edi.t_delivery for 出荷日)          -> found here = 直送
   2. edi.t_order + edi.t_order_detail, for the codes NOT found in 1 -> 配送区分 = t_order.delivery
   3. hrnb.dt_order_to_supplier for the codes found in 2 -> 出荷期限 (shipment_date_period) + 南港予定日 (arrival_date)
+  4. キャンセル理由 (edi.m_order_type.name where cancel_flg = 1): from t_order_direct for 直送,
+     from t_order_detail for the rest - empty when the order is not cancelled
 Each group is shown with only its own columns. See the SQL and VIEWS below.
 
 edi.* uses the code exactly as pasted. hrnb.* keeps codes without the JP trailing "0": a 10-character
@@ -33,7 +35,6 @@ from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 from tksheet import Sheet
-from tabs.authority import Authority
 
 try:
     import pymysql
@@ -57,7 +58,16 @@ ORDER_COLUMNS = ["order_code", "delivery", "order_date", "shipment_date_plan", "
 NANKO_SQL = ("SELECT DISTINCT order_code, shipment_date_period, arrival_date FROM hrnb.dt_order_to_supplier "
              "WHERE order_code IN ({})")
 NANKO_COLUMNS = ["order_code", "shipment_date_period", "arrival_date"]
-TABLES = "edi.t_order_direct, edi.t_delivery, edi.t_order, edi.t_order_detail, hrnb.dt_order_to_supplier"
+# 4. キャンセル理由 - cancelled rows only, from the table the order was found in (直送 -> t_order_direct, else t_order_detail)
+DIRECT_CANCEL_SQL = ("SELECT DISTINCT od.order_code, mo.name FROM edi.t_order_direct od "
+                     "INNER JOIN edi.m_order_type mo ON mo.m_order_type_id = od.m_order_type_id "
+                     "WHERE od.order_code IN ({}) AND od.cancel_flg = 1")
+DETAIL_CANCEL_SQL = ("SELECT DISTINCT dt.order_code, mo.name FROM edi.t_order_detail dt "
+                     "INNER JOIN edi.m_order_type mo ON mo.m_order_type_id = dt.m_order_type_id "
+                     "WHERE dt.order_code IN ({}) AND dt.cancel_flg = 1")
+CANCEL_COLUMNS = ["order_code", "name"]
+TABLES = ("edi.t_order_direct, edi.t_delivery, edi.t_order, edi.t_order_detail, edi.m_order_type, "
+          "hrnb.dt_order_to_supplier")
 
 DIRECT = "直送"       # found in edi.t_order_direct
 NANKO = "南港・他"    # found in edi.t_order - its 配送区分 is t_order.delivery
@@ -66,10 +76,11 @@ MISSING = "該当なし"  # found nowhere
 # columns shown for each group: (row key, header)
 VIEWS = {
     DIRECT: [("order_code", "発注番号"), ("delivery", "配送区分"), ("order_date", "受注日"),
-             ("shipment_date_period", "出荷期限"), ("shipment_date_plan", "出荷予定日"), ("shipment_date", "出荷日")],
+             ("shipment_date_period", "出荷期限"), ("shipment_date_plan", "出荷予定日"), ("shipment_date", "出荷日"),
+             ("cancel_reason", "キャンセル理由")],
     NANKO: [("order_code", "発注番号"), ("delivery", "配送区分"), ("order_date", "受注日"),
             ("shipment_date_period", "出荷期限"), ("shipment_date_plan", "出荷予定日"), ("shipment_date", "出荷完了日"),
-            ("nanko_date", "南港予定日")],
+            ("nanko_date", "南港予定日"), ("cancel_reason", "キャンセル理由")],
 }
 HIGHLIGHT_COLUMN = "shipment_date_plan"   # 出荷予定日 - the important one, highlighted in the table and Excel
 MISSING_HEADERS = ["発注番号", "状態"]
@@ -211,18 +222,30 @@ def fetch_orders(cfg, codes):
         orders = select_in(cur, ORDER_SQL, ORDER_COLUMNS, rest)
         hrnb_codes = list(dict.fromkeys(db_code(cell_text(r["order_code"]).strip()) for r in orders))
         nanko = select_in(cur, NANKO_SQL, NANKO_COLUMNS, hrnb_codes)
+        direct_codes = [c for c in codes if code_key(c) in in_direct]
+        direct_cancel = cancel_reasons(select_in(cur, DIRECT_CANCEL_SQL, CANCEL_COLUMNS, direct_codes))
+        detail_cancel = cancel_reasons(select_in(cur, DETAIL_CANCEL_SQL, CANCEL_COLUMNS, rest))
 
     hrnb = {}  # trimmed code -> its hrnb rows
     for r in nanko:
         hrnb.setdefault(code_key(r["order_code"]), []).append(r)
     for r in direct:
-        r.update(group=DIRECT, delivery=DIRECT)
+        r.update(group=DIRECT, delivery=DIRECT, cancel_reason=direct_cancel.get(code_key(r["order_code"])))
     for r in orders:
         hits = hrnb.get(code_key(db_code(cell_text(r["order_code"]).strip())), [])
         r["group"] = NANKO
         r["shipment_date_period"] = merge_dates(h["shipment_date_period"] for h in hits)
         r["nanko_date"] = merge_dates(h["arrival_date"] for h in hits)
+        r["cancel_reason"] = detail_cancel.get(code_key(r["order_code"]))
     return direct + orders
+
+
+def cancel_reasons(rows):
+    """Cancelled rows -> {code: 理由}. One order can have several cancelled lines: distinct names joined by " / "."""
+    names = {}
+    for r in rows:
+        names.setdefault(code_key(r["order_code"]), []).append(r["name"])
+    return {code: merge_dates(values) for code, values in names.items()}
 
 
 def parse_codes(text):
@@ -383,9 +406,10 @@ class DbSettingsDialog(ctk.CTkToplevel):
                 with connect(connection_settings(cfg)) as conn, conn.cursor() as cur:
                     cur.execute("SELECT VERSION()")
                     version = cur.fetchone()[0]
-                    for sql, columns in ((DIRECT_SQL, DIRECT_COLUMNS), (ORDER_SQL, ORDER_COLUMNS), (NANKO_SQL, NANKO_COLUMNS)):
+                    for sql, columns in ((DIRECT_SQL, DIRECT_COLUMNS), (ORDER_SQL, ORDER_COLUMNS), (NANKO_SQL, NANKO_COLUMNS),
+                                         (DIRECT_CANCEL_SQL, CANCEL_COLUMNS), (DETAIL_CANCEL_SQL, CANCEL_COLUMNS)):
                         select_in(cur, sql, columns, ["__test__"])  # checks every table/column, returns nothing
-                msg, ok = f"Kết nối OK - server {version}, đọc được cả 5 bảng.", True
+                msg, ok = f"Kết nối OK - server {version}, đọc được cả 6 bảng.", True
             except Exception as exc:
                 msg, ok = friendly_error(exc), False
             self.after(0, lambda: (self.set_status(msg, ok), self.btn_test.configure(state="normal")))
@@ -434,7 +458,6 @@ class ScOrderSearchTab(ctk.CTkFrame):
         self._build_header()
         self._build_input_panel()
         self._build_result_panel()
-        Authority.add(self, 2, "Tyler").grid(columnspan=2)
 
         self.apply_table_theme(ctk.get_appearance_mode())
         ctk.AppearanceModeTracker.add(lambda mode: self.apply_table_theme(mode.capitalize()), self)
@@ -572,7 +595,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
 
     def fit_columns(self):
         """Spread the columns over the full table width."""
-        width = {"発注番号": 92, "配送区分": 64, "状態": 92}
+        width = {"発注番号": 92, "配送区分": 64, "状態": 92, "キャンセル理由": 100}
         base = [width.get(h, 76) for h in view_headers(self.group)]
         key = key_column(self.group)
         if key is not None:

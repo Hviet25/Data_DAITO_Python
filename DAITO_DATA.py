@@ -16,7 +16,16 @@ class App(ctk.CTk):
         super().__init__()
 
         self.title("DATA DAITO")
-        self.geometry("1100x700")
+        # open large (about 90% of the screen, at most 1680x1020), centred; ctk scales geometry by the
+        # Windows display scaling, so the screen size is divided by it first
+        try:
+            scale = ctk.ScalingTracker.get_window_scaling(self)
+        except Exception:
+            scale = 1.0
+        screen_w, screen_h = self.winfo_screenwidth() / scale, self.winfo_screenheight() / scale
+        width = int(min(1680, max(1100, screen_w * 0.9)))
+        height = int(min(1020, max(700, screen_h * 0.88)))
+        self.geometry(f"{width}x{height}+{max(0, int((screen_w - width) / 2))}+{max(0, int((screen_h - height) / 2 - 20))}")
         self.minsize(1000, 650)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)

@@ -22,7 +22,6 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
-from tabs.authority import Authority
 
 # ----------------------------------------------------------------------
 # Cấu hình độ an toàn dữ liệu
@@ -239,7 +238,6 @@ class IdatenTab(ctk.CTkFrame):
         self.txt_comment_log = ctk.CTkTextbox(self.tab_comment, corner_radius=8, border_width=1, border_color="gray30")
         self.txt_comment_log.grid(row=1, column=0, padx=10, pady=(5, 10), sticky="nsew")
 
-        Authority.add(self, 3, "Tyler")
 
     # ------------------------------------------------------------------
     # Tiện ích UI / dữ liệu
@@ -322,9 +320,7 @@ class IdatenTab(ctk.CTkFrame):
         options = Options()
         options.page_load_strategy = "eager"
 
-        options.add_argument("--headless=new")
-        options.add_argument("--no-sandbox")
-        options.add_argument("--disable-dev-shm-usage")
+        options.add_argument("--headless=new")  # keep Chrome's sandbox on: no --no-sandbox (only needed on Linux as root)
         options.add_argument("--disable-gpu")
         options.add_argument("--window-size=1920,1080")
 

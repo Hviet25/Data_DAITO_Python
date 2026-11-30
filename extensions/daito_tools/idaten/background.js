@@ -107,13 +107,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
-
-  if (message.type === "DOWNLOAD_LAST_RESULT") {
-    downloadLastResult()
-      .then(sendResponse)
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
 });
 
 async function checkIdatenSession(message = {}) {
@@ -718,33 +711,6 @@ async function saveLastResult(result) {
     lastProductResult: result,
     lastProductResultAt: new Date().toISOString(),
   });
-}
-
-async function downloadLastResult() {
-  const data = await chrome.storage.local.get([
-    "lastProductResult",
-    "lastProductResultAt",
-  ]);
-  if (!data.lastProductResult)
-    return { ok: false, error: "Chưa có kết quả crawl nào để tải." };
-  const payload = JSON.stringify(
-    { savedAt: data.lastProductResultAt || null, ...data.lastProductResult },
-    null,
-    2,
-  );
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const url =
-    "data:application/json;charset=utf-8," + encodeURIComponent(payload);
-  const downloadId = await chrome.downloads.download({
-    url,
-    filename: `IDATEN_result_${stamp}.json`,
-    saveAs: true,
-  });
-  return {
-    ok: true,
-    downloadId,
-    message: "Đã gửi yêu cầu tải JSON kết quả gần nhất.",
-  };
 }
 
 async function downloadBatchExport(message) {

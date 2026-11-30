@@ -34,15 +34,19 @@ def create_sidebar(app):
         app.sc_tools_frame.grid(row=9, column=0, padx=22, sticky="ew")
         app.sc_tools_frame.grid_columnconfigure(0, weight=1)
 
+
         create_general_tool_button(app, "png", "1.  PNG → JPG", 0 )
         create_general_tool_button(app, "resize", "2.  598 × 598", 1 )
         create_general_tool_button(app, "missing", "3.  Count & Missing Images", 2 )
         create_general_tool_button(app, "copy", "4.  Copy Image", 3 )
         create_general_tool_button(app, "ocr", "5.  TIFF → PDF & Word", 4 )
+        create_general_tool_button(app, "name_fixer", "6.  Image Name Fixer", 5 )
 
         create_task_tool_button(app, "idaten", "1.  Idaten Tool", 0 )
         create_task_tool_button(app, "keppin_hanbai", "2.  欠品・販売", 1 )
         create_task_tool_button(app, "rakuten", "3.  Rakuten URL", 2)
+        create_task_tool_button(app, "rinrei", "4.  Rinrei Check", 3)
+        create_task_tool_button(app, "yamato", "5.  Yamato Tool", 4)
 
         create_unei_tool_button(app, "no6", "1.  No6.Unei", 0)
         create_unei_tool_button(app, "no19", "2.  No19.Unei", 1)
