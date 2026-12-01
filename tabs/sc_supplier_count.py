@@ -4,7 +4,9 @@ Part 1 - paste 発注番号 -> one read-only query per table -> which 仕入先 
 counted per 仕入先 and split by delivery type:
   直送 = found in edi.t_order_direct
   南港 = found in edi.t_order (only the codes NOT already found in t_order_direct, like Order to Supplier)
-Each 仕入先 gets a 処理 by its number of orders (thresholds below). suppliercd 251 is always 除外.
+Each 仕入先 gets a 処理 by its number of orders (thresholds below, not shown); suppliercd 251 is always 除外.
+仕入先名 = master_plus.mst_supplier.supplier_nm. On Monday and Tuesday every 仕入先 whose name starts with
+アサヒペン is shown in red. Rows keep the pasted order (a 仕入先 sits where its first 発注番号 was pasted).
 
 Part 2 (frame) - the "Mở HRNB" cell of a 仕入先 (column HORUNBA, only for 詳細取得 / コードリスト送信;
 ファイル送信 and 251 are handled by hand) opens https://hrnb.diyfactory.jp/deje-supplier/create in the
@@ -21,6 +23,7 @@ DPAPI-encrypted password, READ ONLY session, codes sent as query parameters).
 import re
 import threading
 import time
+import unicodedata
 import webbrowser
 from datetime import datetime
 from urllib.parse import urlencode
@@ -36,6 +39,13 @@ from tabs.sc_order_search import (GREEN, MUTED, RED, TABLE_COLORS, DbSettingsDia
 DIRECT_SQL = "SELECT DISTINCT order_code, suppliercd FROM edi.t_order_direct WHERE order_code IN ({})"
 NANKO_SQL = "SELECT DISTINCT order_code, suppliercd FROM edi.t_order WHERE order_code IN ({})"
 COLUMNS = ["order_code", "suppliercd"]
+NAME_SQL = "SELECT DISTINCT supplier_cd, supplier_nm FROM master_plus.mst_supplier WHERE supplier_cd IN ({})"
+NAME_COLUMNS = ["supplier_cd", "supplier_nm"]
+
+# Monday + Tuesday (datetime.weekday() 0 and 1): 仕入先 whose name starts with this -> whole row red
+RED_PREFIX = "アサヒペン"
+RED_WEEKDAYS = (0, 1)
+RED_ROW = {"bg": "#7F1D1D", "fg": "#FFFFFF"}
 
 DIRECT = "直送"
 NANKO = "南港"
@@ -48,12 +58,12 @@ DETAIL, CODE_LIST, SEND_FILE, SKIP = "詳細取得", "コードリスト送信",
 SUPPLIERS = "仕入先別"
 ORDERS = "発注番号別"
 VIEWS = {
-    SUPPLIERS: [("delivery", "区分"), ("supplier", "仕入先CD"), ("count", "件数"), ("action", "処理"),
+    SUPPLIERS: [("delivery", "区分"), ("supplier", "仕入先CD"), ("name", "仕入先名"), ("count", "件数"),
                 ("hrnb", "HORUNBA"), ("codes", "発注番号")],
-    ORDERS: [("order_code", "発注番号"), ("delivery", "区分"), ("supplier", "仕入先CD"), ("action", "処理")],
+    ORDERS: [("order_code", "発注番号"), ("delivery", "区分"), ("supplier", "仕入先CD"), ("name", "仕入先名")],
     MISSING: [("order_code", "発注番号"), ("state", "状態")],
 }
-COLUMN_WIDTHS = {"区分": 56, "仕入先CD": 80, "件数": 56, "処理": 120, "HORUNBA": 96, "発注番号": 110, "状態": 92}
+COLUMN_WIDTHS = {"区分": 56, "仕入先CD": 80, "仕入先名": 200, "件数": 56, "HORUNBA": 96, "発注番号": 110, "状態": 92}
 
 # Part 2 - the web form. Only these values travel in the URL; the fixed choices + mail text are in the extension.
 DEJE_URL = "https://hrnb.diyfactory.jp/deje-supplier/create"
@@ -61,13 +71,6 @@ DEJE_STOCK = {DIRECT: "direct", NANKO: "nanko"}
 HRNB_ACTIONS = (DETAIL, CODE_LIST)  # ファイル送信 (FILE_FROM+ codes) and 251: no button, done by hand
 HRNB_BUTTON = "Mở HRNB ↗"
 SUPPLIER_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,20}$")  # same check in the extension
-
-ACTION_COLORS = {  # (light, dark) text colour of the 処理 cell
-    DETAIL: ("#1D4ED8", "#93C5FD"),
-    CODE_LIST: ("#2B8A3E", "#4ADE80"),
-    SEND_FILE: ("#B45309", "#FCD34D"),
-    SKIP: ("#9CA3AF", "#6B7280"),
-}
 
 
 # ---------------------------------------------------------------- data
@@ -84,20 +87,44 @@ def action_for(supplier, count):
 
 
 def fetch_suppliers(cfg, codes):
-    """Codes as pasted -> rows {order_code, suppliercd, delivery}."""
+    """Codes as pasted -> (rows {order_code, suppliercd, delivery}, {suppliercd: 仕入先名}, name note)."""
     with connect(connection_settings(cfg)) as conn, conn.cursor() as cur:
         direct = select_in(cur, DIRECT_SQL, COLUMNS, codes)
         in_direct = {code_key(r["order_code"]) for r in direct}
         nanko = select_in(cur, NANKO_SQL, COLUMNS, [c for c in codes if code_key(c) not in in_direct])
+        suppliers = list(dict.fromkeys(supplier_text(r["suppliercd"]) for r in direct + nanko))
+        names, note = fetch_names(cur, suppliers)
     for r in direct:
         r["delivery"] = DIRECT
     for r in nanko:
         r["delivery"] = NANKO
-    return direct + nanko
+    return direct + nanko, names, note
 
 
-def build_result(inputs, rows):
-    """-> (supplier records, order records, missing records), orders in pasted order."""
+def fetch_names(cur, suppliers):
+    """仕入先CD -> 仕入先名 from master_plus.mst_supplier. Never fails the search: on an error the names stay empty."""
+    if not suppliers:
+        return {}, ""
+    try:
+        rows = select_in(cur, NAME_SQL, NAME_COLUMNS, suppliers)
+    except Exception as exc:
+        return {}, f"仕入先名 lỗi: {friendly_error(exc)}"
+    found = {}
+    for r in rows:
+        found.setdefault(supplier_text(r["supplier_cd"]), []).append(cell_text(r["supplier_nm"]).strip())
+    names = {cd: " / ".join(dict.fromkeys(n for n in values if n)) for cd, values in found.items()}
+    return names, ""
+
+
+def is_red(name, today=None):
+    """Monday/Tuesday + name starting with アサヒペン (half-width ｱｻﾋﾍﾟﾝ too, via NFKC)."""
+    today = today or datetime.now()
+    return today.weekday() in RED_WEEKDAYS and unicodedata.normalize("NFKC", name or "").strip().startswith(RED_PREFIX)
+
+
+def build_result(inputs, rows, names=None):
+    """-> (supplier records, order records, missing records), all in pasted order."""
+    names = names or {}
     by_code = {}
     for r in rows:
         by_code.setdefault(code_key(r["order_code"]), []).append(r)
@@ -114,16 +141,13 @@ def build_result(inputs, rows):
             codes = groups.setdefault(key, [])
             if code not in codes:
                 codes.append(code)
-            orders.append({"order_code": code, "delivery": key[0], "supplier": key[1]})
+            orders.append({"order_code": code, "delivery": key[0], "supplier": key[1], "name": names.get(key[1], "")})
 
-    suppliers = [{"delivery": d, "supplier": s, "count": len(c), "codes": c, "action": action_for(s, len(c))}
-                 for (d, s), c in groups.items()]
+    # groups keeps insertion order = the order of each 仕入先's first pasted 発注番号
+    suppliers = [{"delivery": d, "supplier": s, "name": names.get(s, ""), "count": len(c), "codes": c,
+                  "action": action_for(s, len(c))} for (d, s), c in groups.items()]
     for r in suppliers:
         r["hrnb"] = HRNB_BUTTON if r["action"] in HRNB_ACTIONS else ""
-    # 直送 first, then the biggest 仕入先 first; 251 at the bottom of its 区分
-    suppliers.sort(key=lambda r: (r["delivery"] != DIRECT, r["action"] == SKIP, -r["count"], r["supplier"]))
-    for o in orders:
-        o["action"] = action_for(o["supplier"], len(groups[(o["delivery"], o["supplier"])]))
     return suppliers, orders, missing
 
 
@@ -158,6 +182,7 @@ class ScSupplierCountTab(ctk.CTkFrame):
         self.view_labels = {}
         self.searched = False
         self.dialog = None
+        self.codes_popup = None
 
         self._build_header()
         self._build_input_panel()
@@ -211,7 +236,7 @@ class ScSupplierCountTab(ctk.CTkFrame):
         self.status.grid(row=6, column=0, padx=14, pady=(8, 14), sticky="w")
 
     def _build_result_panel(self):
-        panel = ctk.CTkFrame(self, corner_radius=12)
+        panel = self.result_panel = ctk.CTkFrame(self, corner_radius=12)
         panel.grid(row=1, column=1, padx=(6, 20), pady=(0, 10), sticky="nsew")
         panel.grid_columnconfigure(0, weight=1)
         panel.grid_rowconfigure(2, weight=1)
@@ -249,9 +274,13 @@ class ScSupplierCountTab(ctk.CTkFrame):
         self.sheet.MT.bind("<Configure>", lambda e: self.after_idle(self.fit_columns), add="+")
         self.sheet.MT.bind("<ButtonRelease-1>", self._table_click, add="+")
         self.sheet.MT.bind("<Motion>", self._table_motion, add="+")
+        self.sheet.MT.bind("<Double-Button-1>", self._open_codes_popup, add="+")
+        for seq in ("<ButtonPress-1>", "<MouseWheel>"):
+            self.sheet.MT.bind(seq, lambda e: self.close_codes_popup(), add="+")
 
-        ctk.CTkLabel(panel, text=f"Bấm {HRNB_BUTTON} ở cột HORUNBA để mở form trên trình duyệt (chỉ điền khi đã "
-                                 f"đăng nhập, không tự lưu).  {SEND_FILE} / {EXCLUDED_SUPPLIER}: tự xử lý.",
+        ctk.CTkLabel(panel, text=f"Bấm {HRNB_BUTTON} để mở form HRNB (chỉ điền khi đã đăng nhập, không tự lưu); "
+                                 f"từ {FILE_FROM} mã hoặc {EXCLUDED_SUPPLIER}: tự xử lý.  "
+                                 "Double-click ô 発注番号 để quét chọn / copy tự do.",
                      font=("Segoe UI", 10), text_color=MUTED).grid(row=3, column=0, padx=14, pady=(0, 10), sticky="w")
 
         self.empty = ctk.CTkLabel(panel, text="", font=("Segoe UI", 12), text_color=MUTED)
@@ -278,16 +307,15 @@ class ScSupplierCountTab(ctk.CTkFrame):
         self.apply_highlights()
 
     def apply_highlights(self):
-        """Colour the 処理 cells by case, and the 状態 column of 該当なし."""
+        """アサヒペン rows red on Mon/Tue; HORUNBA cells look like buttons; the 状態 column of 該当なし is red."""
         self.sheet.dehighlight_all(redraw=False)
         cols = [col for col, _ in VIEWS[self.view]]
         dark = self.mode == "Dark"
-        if "action" in cols:
-            idx = cols.index("action")
-            for row, rec in enumerate(self.data[self.view]):
-                color = ACTION_COLORS.get(rec["action"])
-                if color:
-                    self.sheet.highlight_cells(row=row, column=idx, fg=color[dark], redraw=False)
+        if "name" in cols:
+            today = datetime.now()
+            red = [row for row, rec in enumerate(self.data[self.view]) if is_red(rec.get("name"), today)]
+            if red:
+                self.sheet.highlight_rows(red, **RED_ROW, redraw=False)
         if "hrnb" in cols:  # the HORUNBA cells look like buttons
             idx = cols.index("hrnb")
             self.sheet.align_columns(idx, align="center", redraw=False)
@@ -306,6 +334,8 @@ class ScSupplierCountTab(ctk.CTkFrame):
         free = max(0, self.sheet.MT.winfo_width() - sum(base) - 4)
         if self.view == SUPPLIERS:
             base[-1] += free  # the code list (last column) takes the rest
+        elif self.view == ORDERS:
+            base[-1] += free  # 仕入先名 (last column) takes the rest
         else:
             base = [w + free // len(base) for w in base]
         self.sheet.set_column_widths(base)
@@ -359,9 +389,9 @@ class ScSupplierCountTab(ctk.CTkFrame):
 
         def work():
             try:
-                rows = fetch_suppliers(cfg, inputs)
+                rows, names, note = fetch_suppliers(cfg, inputs)
                 seconds = time.perf_counter() - started
-                self.after(0, lambda: self.show_result(inputs, rows, seconds))
+                self.after(0, lambda: self.show_result(inputs, rows, seconds, names, note))
             except Exception as exc:
                 msg = friendly_error(exc)
                 self.after(0, lambda: self.set_status(f"Lỗi: {msg}", False))
@@ -370,8 +400,8 @@ class ScSupplierCountTab(ctk.CTkFrame):
 
         threading.Thread(target=work, daemon=True).start()
 
-    def show_result(self, inputs, rows, seconds):
-        suppliers, orders, missing = build_result(inputs, rows)
+    def show_result(self, inputs, rows, seconds, names=None, note=""):
+        suppliers, orders, missing = build_result(inputs, rows, names)
         self.data = {SUPPLIERS: suppliers, ORDERS: orders, MISSING: missing}
         self.searched = True
         self.view = SUPPLIERS
@@ -386,7 +416,9 @@ class ScSupplierCountTab(ctk.CTkFrame):
             sub = f"{codes} mã" + (f"  •  {skipped} bỏ qua" if skipped else "")
             self.set_tile(delivery, str(len(mine) - skipped), sub, GREEN if mine else ("gray10", "gray95"))
         self.set_tile("missing", str(len(missing)), color=RED if missing else ("gray10", "gray95"))
-        self.set_status("Xong." if not missing else f"Xong - {len(missing)} mã không có trong DB.", not missing)
+        done = "Xong." if not missing else f"Xong - {len(missing)} mã không có trong DB."
+        name_ok = bool(names) or not suppliers
+        self.set_status(f"{done}\n{note}" if note else done, not missing and name_ok)
 
     def update_view_buttons(self):
         self.view_labels = {}
@@ -401,6 +433,7 @@ class ScSupplierCountTab(ctk.CTkFrame):
         self.render_table()
 
     def render_table(self):
+        self.close_codes_popup()
         shown = self.data[self.view]
         self.sheet.deselect("all", redraw=False)
         self.sheet.headers([h for _, h in VIEWS[self.view]], reset_col_positions=True, redraw=False)
@@ -466,6 +499,65 @@ class ScSupplierCountTab(ctk.CTkFrame):
         webbrowser.open(url, new=2)
         self.set_status(f"Đã mở HRNB cho 仕入先 {rec['supplier']} ({rec['count']} mã). "
                         "Form chỉ được điền nếu đã đăng nhập - kiểm tra rồi tự bấm lưu.", True)
+
+    # ---------- 発注番号 popup: the codes of one cell, one per line, free to select and copy
+    def _open_codes_popup(self, event):
+        cols = [col for col, _ in VIEWS[self.view]]
+        if "codes" not in cols:
+            return
+        row = self.sheet.identify_row(event, allow_end=False)
+        col = self.sheet.identify_column(event, allow_end=False)
+        shown = self.data[self.view]
+        if row is None or col != cols.index("codes") or row >= len(shown):
+            return
+        self.show_codes_popup(row, col, shown[row]["codes"])
+
+    def show_codes_popup(self, row, col, codes):
+        self.close_codes_popup()
+        mt = self.sheet.MT
+        x = int(mt.col_positions[col] - mt.canvasx(0))
+        y = int(mt.row_positions[row] - mt.canvasy(0))
+        width = max(int(mt.col_positions[col + 1] - mt.col_positions[col]), 180)
+        height = min(len(codes), 14) * 20 + 16
+        y = max(0, min(y, mt.winfo_height() - height))  # keep it inside the table
+        box = ctk.CTkTextbox(self.result_panel, width=width, height=height, corner_radius=6, border_width=1,
+                             border_color=("#3B82F6", "#3B82F6"), wrap="none", font=("Consolas", 12))
+        box.insert("1.0", "\n".join(codes))
+        box.tag_add("sel", "1.0", "end-1c")  # all selected: Ctrl+C right away, or drag to pick some
+        text = box._textbox
+        text.bind("<Key>", self._popup_key)
+        for seq in ("<<Paste>>", "<<Cut>>", "<<Clear>>"):
+            text.bind(seq, lambda e: "break")
+        text.bind("<Escape>", lambda e: self.close_codes_popup())
+        text.bind("<FocusOut>", lambda e: self.after(50, self._close_if_unfocused))
+        box.place(in_=mt, x=x, y=y)
+        box.lift()
+        text.focus_set()
+        self.codes_popup = box
+
+    def _popup_key(self, event):
+        """Read only: moving, selecting and copying work, typing does not."""
+        ctrl = event.state & 0x4
+        key = event.keysym.lower()
+        if ctrl and key == "a":
+            event.widget.tag_add("sel", "1.0", "end-1c")
+            return "break"
+        if ctrl and key in ("c", "insert"):
+            return None
+        if key in ("left", "right", "up", "down", "home", "end", "prior", "next", "escape") or \
+                key.startswith(("shift", "control")):
+            return None
+        return "break"
+
+    def _close_if_unfocused(self):
+        box = self.codes_popup
+        if box is not None and self.focus_get() is not box._textbox:
+            self.close_codes_popup()
+
+    def close_codes_popup(self):
+        if self.codes_popup is not None:
+            self.codes_popup.destroy()
+            self.codes_popup = None
 
     # ---------- output
     def copy_shown(self):

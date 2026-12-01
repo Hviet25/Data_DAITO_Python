@@ -26,7 +26,7 @@
     "ご担当者 様",
     "下記発注につきまして、EDIにて納期のご回答がいただけておりません。",
     "---------------------------",
-    "",
+    "【発注番号】:",
     "---------------------------",
     "EDIにてご回答をお願いいたします。",
     "受注日から1ヶ月以内に出荷可能の場合：概算納期でのEDI納期回答をお願い致します。",
@@ -63,7 +63,11 @@
   const stock = params.get("stock") || "";
   if (!SUPPLIER_PATTERN.test(supplier) || !STOCK[stock]) return;
 
-  const norm = (text) => String(text || "").normalize("NFKC").replace(/\s+/g, " ").trim();
+  const norm = (text) =>
+    String(text || "")
+      .normalize("NFKC")
+      .replace(/\s+/g, " ")
+      .trim();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   async function waitFor(check, timeout = WAIT_MS) {
@@ -80,7 +84,9 @@
   function selectByText(select, text) {
     if (!select) return false;
     const want = norm(text);
-    const option = [...select.options].find((o) => norm(o.textContent) === want);
+    const option = [...select.options].find(
+      (o) => norm(o.textContent) === want,
+    );
     if (!option) return false;
     select.value = option.value;
     select.dispatchEvent(new Event("input", { bubbles: true }));
@@ -105,20 +111,39 @@
     }
     const selection = box.querySelector("span.selection > span");
     if (!selection) return false;
-    selection.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    const search = await waitFor(() => document.querySelector(".select2-container--open .select2-search__field"), 3000);
+    selection.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+    );
+    const search = await waitFor(
+      () =>
+        document.querySelector(
+          ".select2-container--open .select2-search__field",
+        ),
+      3000,
+    );
     if (!search) return false;
     search.value = supplier;
     search.dispatchEvent(new Event("input", { bubbles: true }));
     search.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
     const results = await waitFor(() => {
-      const items = [...document.querySelectorAll(".select2-container--open .select2-results__option")]
-        .filter((li) => !li.classList.contains("loading-results") && !li.classList.contains("select2-results__message"));
+      const items = [
+        ...document.querySelectorAll(
+          ".select2-container--open .select2-results__option",
+        ),
+      ].filter(
+        (li) =>
+          !li.classList.contains("loading-results") &&
+          !li.classList.contains("select2-results__message"),
+      );
       return items.length ? items : null;
     }, 5000);
-    const hits = (results || []).filter((li) => starts.test(norm(li.textContent)));
+    const hits = (results || []).filter((li) =>
+      starts.test(norm(li.textContent)),
+    );
     if (hits.length !== 1) return false;
-    hits[0].dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+    hits[0].dispatchEvent(
+      new MouseEvent("mouseup", { bubbles: true, button: 0 }),
+    );
     return true;
   }
 
@@ -128,7 +153,9 @@
     if (direct) return direct;
     for (const frame of document.querySelectorAll("iframe")) {
       try {
-        const body = frame.contentDocument && frame.contentDocument.querySelector("#tinymce");
+        const body =
+          frame.contentDocument &&
+          frame.contentDocument.querySelector("#tinymce");
         if (body) return body;
       } catch (e) {
         // other-origin iframe: skip
@@ -173,10 +200,13 @@
 
     const failed = [];
     for (const [label, selector, text] of FIXED) {
-      if (!selectByText(document.querySelector(selector), text)) failed.push(`${label}: ${text}`);
+      if (!selectByText(document.querySelector(selector), text))
+        failed.push(`${label}: ${text}`);
     }
-    if (!selectByText(document.querySelector(STOCK_SELECT), STOCK[stock])) failed.push(`倉庫: ${STOCK[stock]}`);
-    if (!(await selectSupplier())) failed.push(`仕入先: ${supplier} (chọn tay)`);
+    if (!selectByText(document.querySelector(STOCK_SELECT), STOCK[stock]))
+      failed.push(`倉庫: ${STOCK[stock]}`);
+    if (!(await selectSupplier()))
+      failed.push(`仕入先: ${supplier} (chọn tay)`);
     const editor = await waitFor(findEditor, 5000);
     if (editor) writeMail(editor);
     else failed.push("本文 (#tinymce)");
@@ -184,7 +214,10 @@
     toast(
       failed.length
         ? ["Chưa điền được:", ...failed, "Kiểm tra rồi tự bấm lưu."]
-        : [`Đã điền 仕入先 ${supplier} • ${STOCK[stock]}.`, "Kiểm tra rồi tự bấm lưu."],
+        : [
+            `Đã điền 仕入先 ${supplier} • ${STOCK[stock]}.`,
+            "Kiểm tra rồi tự bấm lưu.",
+          ],
       !failed.length,
     );
   })();

@@ -64,10 +64,5 @@ def create_sidebar(app):
         app.bottom_frame.grid_columnconfigure(0, weight=1 )
 
         app.version_label = ctk.CTkLabel( app.bottom_frame, text="Data Team VN", font=("Segoe UI", 10), text_color=("gray50", "gray60") )
-        app.version_label.grid( row=0, column=0, pady=(0, 10) )
-
-        app.switch_theme = ctk.CTkSwitch( app.bottom_frame, text="Chế độ tối", command=app.toggle_theme )
-        app.switch_theme.grid( row=1, column=0 )
-        if ctk.get_appearance_mode() == "Dark":
-            app.switch_theme.select()
+        app.version_label.grid( row=0, column=0 )
 

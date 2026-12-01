@@ -8,7 +8,7 @@ from layout.task_tool import *
 from layout.unei_tool import *
 from layout.sc_tool import *
 
-ctk.set_appearance_mode("System")
+ctk.set_appearance_mode("Dark")  # dark only (no light/dark switch)
 ctk.set_default_color_theme("blue")
 
 class App(ctk.CTk):
@@ -217,12 +217,6 @@ class App(ctk.CTk):
                 button.configure( fg_color=("#3B82F6", "#1D4ED8") )
             else:
                 button.configure( fg_color="transparent" )
-
-    def toggle_theme(self):
-        if self.switch_theme.get() == 1:
-            ctk.set_appearance_mode("Dark")
-        else:
-            ctk.set_appearance_mode("Light")
 
 if __name__ == "__main__":
     app = App()
