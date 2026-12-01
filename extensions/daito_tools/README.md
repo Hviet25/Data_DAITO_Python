@@ -9,6 +9,7 @@ Gộp tất cả extension của team vào **một** extension. Bấm icon **D**
 | 🖼️ IDATEN Helper | idaten.ne.jp, Google Sheets | Bấm trong menu → bật/tắt panel trên trang |
 | 🧁 Macaron | Hệ thống nội bộ (trang có bảng sản phẩm) | Bấm trong menu → dán mã bất kỳ (JAN, 商品コード, マカロンコード, 発注コード…) → Run Mapping → bảng có lọc, copy TSV |
 | Ⓜ️ Macaron Register | Google Sheets (sheet `VN_…` có cột `MEMO`) | Bấm trong menu → **Tạo file template** → 7 file template Macaron lưu vào `Downloads\macaron_register\{tên}\`. Cài 1 lần: `extensions/macaron_register/install.bat` (xem README trong đó) |
+| 🏭 DEJE 仕入先 | hrnb.diyfactory.jp/deje-supplier/create | Tự chạy khi app DATA DAITO (SC → 仕入先別 → cột HORUNBA → Mở HRNB) mở trang: chọn 対応状況/担当者/仕入先/倉庫/対応内容 và viết nội dung mail cố định. Chỉ điền form khi đã đăng nhập, không tự lưu. Trình duyệt mặc định phải là Chrome/Edge có cài extension này |
 | ✂️ Name Cutter | Bất kỳ đâu (dán cột tên) | Bấm trong menu → dán tên → Process → New Name · Cut Part · Color (TSV); tách màu ở mọi tên, chỉ cắt tên > 50 ký tự |
 
 - Công cụ hợp với trang đang mở được đánh dấu **Trang này**.
@@ -37,6 +38,7 @@ daito_tools/
 ├── idaten/              # IDATEN Helper
 ├── macaron/             # Macaron (inject theo yêu cầu, không có content script)
 ├── register/            # Macaron Register (popup; Python qua native messaging ../macaron_register/host)
+├── deje/                # DEJE 仕入先 (content script, điền form từ #fragment do app mở)
 └── namecut/             # Name Cutter (popup; danh sách màu ở đầu namecut/popup.js)
 ```
 

@@ -52,6 +52,7 @@ def create_sidebar(app):
         create_unei_tool_button(app, "no19", "2.  No19.Unei", 1)
 
         create_sc_tool_button(app, "order_supplier", "1.  Order to Supplier", 0)
+        create_sc_tool_button(app, "supplier_count", "2.  仕入先別", 1)
 
         app.general_tools_frame.grid_remove()
         app.task_tools_frame.grid_remove()
