@@ -159,6 +159,21 @@ button, input, textarea, select { font: inherit; color: inherit; }
            background: var(--pane); outline: none; }
 #noteBox:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 #noteBox.dirty { border-color: var(--wait); }
+/* links in notes: one-click chips (like Google Sheets) */
+.lchip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: middle; margin: 1px 2px; padding: 0 8px 0 6px;
+         border: 1px solid var(--border-2); border-radius: 999px; background: var(--soft); color: var(--accent); text-decoration: none;
+         font-size: 12px; line-height: 20px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.lchip:hover { background: var(--accent-soft); border-color: var(--accent); }
+.lchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lchip .lc-i { flex: none; font-size: 12px; }
+.lchip .lc-t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.note-view { min-height: 70px; max-height: 300px; overflow: auto; border: 1px solid var(--border-2); border-radius: 8px; padding: 8px 10px;
+             background: var(--pane); white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; outline: none; }
+.note-view:hover { border-color: var(--accent); }
+.note-view:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.note-view.dirty { border-color: var(--wait); }
+.note-view.ro { background: var(--soft); color: var(--muted); cursor: default; }
+.note-view.ro:hover { border-color: var(--border-2); }
 .note-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; flex-wrap: wrap; }
 
 .activity { list-style: none; margin: 0; padding: 0; }
@@ -311,6 +326,49 @@ button, input, textarea, select { font: inherit; color: inherit; }
          padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--pane); box-shadow: var(--shadow-lg); font-weight: 600; }
 .toast.err { background: var(--reopen); color: #fff; }
 .foot { color: var(--faint); font-size: 11px; padding: 0 4px; }
+
+/* mailbox label filters (above the status tabs) */
+.boxbar { display: flex; gap: 6px; padding: 10px 10px 2px; overflow-x: auto; scrollbar-width: thin; }
+.bchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+         border: 1px solid var(--border-2); background: var(--pane); color: var(--muted); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.bchip:hover { color: var(--text); background: var(--hover); }
+.bchip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.bchip .count { height: 16px; min-width: 18px; font-size: 10.5px; }
+.bchip.on .count { background: rgba(255,255,255,.22); color: inherit; }
+
+/* "Ghi chú" column filter: button in the header + popup */
+.th-l { pointer-events: none; }
+.fbtn { margin-left: 6px; width: 20px; height: 18px; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer;
+        color: var(--faint); font-size: 11px; line-height: 1; padding: 0; vertical-align: middle; }
+.fbtn:hover { color: var(--text); border-color: var(--border-2); background: var(--pane); }
+.fbtn.on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.fpop { position: fixed; z-index: 30; width: 300px; max-width: calc(100vw - 16px); background: var(--pane); border: 1px solid var(--border);
+        border-radius: 10px; box-shadow: var(--shadow-lg); padding: 10px 12px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.fpop-title { font-weight: 700; font-size: 12.5px; margin-bottom: 4px; }
+.fpop-links { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.fpop-links .muted { margin-left: auto; font-size: 11.5px; }
+.fpop-search { margin: 6px 0; height: 30px; }
+.fpop-list { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px 0; }
+.fpop-list label { display: flex; align-items: flex-start; gap: 8px; padding: 4px 10px; cursor: pointer; font-size: 12.5px; }
+.fpop-list label:hover { background: var(--hover); }
+.fpop-list input { margin: 2px 0 0; flex: none; }
+.fpop-list .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fpop-list .v.empty-v { color: var(--muted); font-style: italic; }
+.fpop-list .n { color: var(--faint); font-size: 11px; }
+.fpop-list .none { padding: 8px 10px; color: var(--muted); font-size: 12px; }
+.fpop-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.grow { flex: 1; }
+
+/* "English name: ..." found in a mail: shown before Gửi đi / Nhận */
+.dirwrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ename { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700;
+         background: var(--done-bg); color: var(--done); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+
+/* settings: watched mailboxes */
+.bbox { width: min(720px, 100%); }
+.madd input.in-label { flex: 0 1 180px; min-width: 120px; }
+.mtable input.b-in { width: 100%; min-width: 110px; height: 30px; border: 1px solid var(--border-2); border-radius: 6px; padding: 0 8px; background: var(--pane); }
+.box-other { padding: 10px 8px 0; font-size: 12px; }
 
 /* keyboard focus is always visible */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

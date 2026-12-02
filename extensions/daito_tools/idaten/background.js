@@ -48,6 +48,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "FETCH_RESTOCK_INFO") {
+    fetchRestockInfo(message)
+      .then(sendResponse)
+      .catch((error) =>
+        sendResponse({ ok: false, error: error?.message || String(error) }),
+      );
+    return true;
+  }
+
   if (message.type === "DOWNLOAD_PRODUCT_IMAGES") {
     downloadProductImages(message, sender?.tab?.id)
       .then(sendResponse)
@@ -376,6 +385,64 @@ async function crawlProductWithoutNewTab(message, sourceTabId) {
   await saveLastResult(result);
   await pushResult(sourceTabId, result);
   return result;
+}
+
+// 「Kiểm tra hết hàng」: đọc bảng エリア別次回入荷予定 của một mã (発注番号 hoặc JAN)
+// qua tab IDATEN đang mở, không mở tab mới.
+async function fetchRestockInfo(message) {
+  const input = String(message.code || "").trim();
+  if (!input) return { ok: false, error: "Thiếu 発注番号 / JAN." };
+  if (!/^[A-Za-z0-9._\/\\-]{1,100}$/.test(input))
+    return { ok: false, error: "Mã có ký tự không được hỗ trợ." };
+
+  const url = buildProductUrl(input);
+  const tabs = await chrome.tabs.query({ url: [IDATEN_MATCH] });
+  if (!tabs.length) {
+    return {
+      ok: false,
+      url,
+      error:
+        "Không tìm thấy tab IDATEN đang mở. Hãy mở IDATEN và đăng nhập trong Chrome profile này.",
+    };
+  }
+
+  const candidates = [];
+  for (const tab of tabs) {
+    if (!tab.id) continue;
+    let page = await sendToContent(tab.id, { type: "CHECK_PAGE_STATUS" }, 2);
+    if (!page) {
+      await injectContentScript(tab.id);
+      page = await sendToContent(tab.id, { type: "CHECK_PAGE_STATUS" }, 2);
+    }
+    const priority =
+      page?.status === "product_page"
+        ? 0
+        : page?.status === "login_required"
+          ? 2
+          : 1;
+    candidates.push({ tabId: tab.id, priority });
+  }
+  candidates.sort((a, b) => a.priority - b.priority);
+
+  let last = null;
+  for (const { tabId } of candidates) {
+    const payload = { type: "FETCH_RESTOCK_TABLE", code: input, productUrl: url };
+    let res = await sendToContent(tabId, payload, 2);
+    if (!res) {
+      await injectContentScript(tabId);
+      res = await sendToContent(tabId, payload, 2);
+    }
+    if (res?.status === "product_page") return { ok: true, url, product: res };
+    last = res;
+    if (res?.status !== "login_required") break;
+  }
+  return {
+    ok: false,
+    url,
+    product: last,
+    loginRequired: last?.status === "login_required",
+    error: last?.message || "Không nhận được phản hồi từ tab IDATEN.",
+  };
 }
 
 async function downloadProductImages(message, sourceTabId) {
@@ -729,17 +796,21 @@ async function downloadBatchExport(message) {
         "File xuất vượt giới hạn an toàn 8 MB. Hãy chia danh sách thành nhiều phần nhỏ hơn.",
     };
   const dataUrl = `data:${mime},${encodeURIComponent(text)}`;
+  // With a folder: save straight into Downloads/<folder>/ (several files at once,
+  // no Save As dialog for each). Without: ask where to save, as before.
+  const folder = sanitizeImageFolderName(message.folder || "");
+  const target = folder ? `${folder}/${filename}` : filename;
   const downloadId = await chrome.downloads.download({
     url: dataUrl,
-    filename,
+    filename: target,
     conflictAction: "uniquify",
-    saveAs: true,
+    saveAs: !folder,
   });
   return {
     ok: true,
     downloadId,
-    filename,
-    message: `Đã gửi yêu cầu tải ${filename}.`,
+    filename: target,
+    message: `Đã gửi yêu cầu tải ${target}.`,
   };
 }
 

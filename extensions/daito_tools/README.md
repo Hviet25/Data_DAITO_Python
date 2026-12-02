@@ -6,7 +6,7 @@ Gộp tất cả extension của team vào **một** extension. Bấm icon **D**
 |---|---|---|
 | 🚫 禁止チェッカー | Google Sheets (sheet tên bắt đầu `VN_`) hoặc file Excel/CSV | Bấm trong menu → mở popup công cụ |
 | 🎙️ Meeting Translator | Google Meet | Bấm trong menu → mở popup công cụ |
-| 🖼️ IDATEN Helper | idaten.ne.jp, Google Sheets | Bấm trong menu → bật/tắt panel trên trang |
+| 🖼️ IDATEN Helper | idaten.ne.jp, Google Sheets | Bấm trong menu → bật/tắt panel trên trang. Tab **Ảnh & thông số**: crawl ảnh/spec/giá. Tab **Kiểm tra hết hàng**: dán 発注番号 hoặc JAN → đọc bảng エリア別次回入荷予定 → không có bảng, 次回入荷予定 không phải ngày hoặc cách hôm nay hơn 1 tháng = 欠品, trong vòng 1 tháng = file riêng; xuất vào `Downloads\IDATEN_STOCK\` (欠品 / 入荷予定_1ヶ月以内 / エラー) |
 | 🧁 Macaron | Hệ thống nội bộ (trang có bảng sản phẩm) | Bấm trong menu → dán mã bất kỳ (JAN, 商品コード, マカロンコード, 発注コード…) → Run Mapping → bảng có lọc, copy TSV |
 | Ⓜ️ Macaron Register | Google Sheets (sheet `VN_…` có cột `MEMO`) | Bấm trong menu → **Tạo file template** → 7 file template Macaron lưu vào `Downloads\macaron_register\{tên}\`. Cài 1 lần: `extensions/macaron_register/install.bat` (xem README trong đó) |
 | 🏭 DEJE 仕入先 | hrnb.diyfactory.jp/deje-supplier/create | Tự chạy khi app DATA DAITO (SC → 仕入先別 → cột HORUNBA → Mở HRNB) mở trang: chọn 対応状況/担当者/仕入先/倉庫/対応内容 và viết nội dung mail cố định. Chỉ điền form khi đã đăng nhập, không tự lưu. Trình duyệt mặc định phải là Chrome/Edge có cài extension này |

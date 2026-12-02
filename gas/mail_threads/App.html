@@ -171,6 +171,55 @@
     },
   };
   Object.keys(MORE).forEach(l => Object.assign(I18N[l], MORE[l]));
+  // texts added in v3.3 (mailbox labels, note filter, English name)
+  const MORE33 = {
+    ja: {
+      settings: '設定', boxes_title: '監視するメールアドレス',
+      boxes_hint: 'ラベルごとに一覧を絞り込めます（例: SC = sc@daitotools.com）。追加したアドレスのメールは同期で取得されます。ラベルを削除してもステータスとメモは消えません。',
+      label_ph: 'ラベル（例: SC）', addr_ph: 'メール（例: sc@daitotools.com）', add_box: 'メールを追加', col_label: 'ラベル', col_addr: 'メールアドレス',
+      box_all: 'すべて', no_boxes: 'まだ登録されていません。', box_other: 'ラベルなしで監視中（Settingsタブ）: {list}',
+      c_box_add: '{label}（{addr}）を追加しますか？', c_box_add_body: '追加後に同期を開始し、このアドレスのメールを取得します。',
+      c_box_save: '{addr} を変更しますか？', c_box_remove: 'ラベル「{label}」を削除しますか？',
+      c_box_remove_body: 'フィルターがなくなるだけです。メール・ステータス・メモはそのまま残ります。',
+      box_added: '{label} を追加しました', box_saved: '{label} を保存しました', box_removed: '{label} を削除しました',
+      err_E_LABEL: 'ラベルを入力してください（30文字以内）。', err_E_ADDR: 'メールアドレス（または @ドメイン）が正しくありません。',
+      err_E_DUP: 'このアドレスは既に登録されています。',
+      filter_note: 'メモで絞り込み', filter_by_values: '値で絞り込み', f_select_all: 'すべて選択', f_clear: 'クリア', f_search: '値を検索',
+      f_empty: '（空白）', f_ok: 'OK', f_reset: 'フィルタを解除', f_none: '該当する値はありません', f_count: '{n} / {m} 件選択',
+      note_filtered: 'メモで絞り込み中', col_box: 'ラベル', ename_tip: '本文の English name', note_edit: 'クリックして編集（リンクは 1 クリックで開きます）',
+    },
+    en: {
+      settings: 'Settings', boxes_title: 'Watched mailboxes',
+      boxes_hint: 'Each label filters the list (e.g. SC = sc@daitotools.com). Mail of a new address is fetched by the sync. Removing a label never deletes statuses or notes.',
+      label_ph: 'Label (e.g. SC)', addr_ph: 'Email (e.g. sc@daitotools.com)', add_box: 'Add mail', col_label: 'Label', col_addr: 'Email address',
+      box_all: 'All', no_boxes: 'Nothing added yet.', box_other: 'Also watched without a label (Settings tab): {list}',
+      c_box_add: 'Add {label} ({addr})?', c_box_add_body: 'A sync starts afterwards to fetch the mail of this address.',
+      c_box_save: 'Change {addr}?', c_box_remove: 'Remove the label "{label}"?',
+      c_box_remove_body: 'Only the filter goes. Mails, statuses and notes all stay.',
+      box_added: '{label} added', box_saved: '{label} saved', box_removed: '{label} removed',
+      err_E_LABEL: 'Enter a label (at most 30 characters).', err_E_ADDR: 'Invalid email address (or @domain).',
+      err_E_DUP: 'This address is already in the list.',
+      filter_note: 'Filter notes', filter_by_values: 'Filter by values', f_select_all: 'Select all', f_clear: 'Clear', f_search: 'Search values',
+      f_empty: '(Blanks)', f_ok: 'OK', f_reset: 'Remove filter', f_none: 'No matching values', f_count: '{n} of {m} selected',
+      note_filtered: 'notes filtered', col_box: 'Label', ename_tip: 'English name in the mail', note_edit: 'Click to edit (links open with one click)',
+    },
+    vi: {
+      settings: 'Cài đặt', boxes_title: 'Hộp thư theo dõi',
+      boxes_hint: 'Mỗi nhãn là một bộ lọc danh sách (vd: SC = sc@daitotools.com). Mail của địa chỉ mới được lấy khi đồng bộ. Xóa nhãn không làm mất trạng thái hay ghi chú.',
+      label_ph: 'Nhãn (vd: SC)', addr_ph: 'Email (vd: sc@daitotools.com)', add_box: 'Thêm mail', col_label: 'Nhãn', col_addr: 'Địa chỉ email',
+      box_all: 'Tất cả', no_boxes: 'Chưa có địa chỉ nào.', box_other: 'Vẫn theo dõi nhưng chưa có nhãn (tab Settings): {list}',
+      c_box_add: 'Thêm {label} ({addr})?', c_box_add_body: 'Sau khi thêm sẽ tự đồng bộ để lấy mail của địa chỉ này.',
+      c_box_save: 'Sửa {addr}?', c_box_remove: 'Xóa nhãn "{label}"?',
+      c_box_remove_body: 'Chỉ mất bộ lọc. Mail, trạng thái và ghi chú vẫn giữ nguyên.',
+      box_added: 'Đã thêm {label}', box_saved: 'Đã lưu {label}', box_removed: 'Đã xóa {label}',
+      err_E_LABEL: 'Hãy nhập nhãn (tối đa 30 ký tự).', err_E_ADDR: 'Địa chỉ email (hoặc @tênmiền) không hợp lệ.',
+      err_E_DUP: 'Địa chỉ này đã có trong danh sách.',
+      filter_note: 'Lọc ghi chú', filter_by_values: 'Lọc theo giá trị', f_select_all: 'Chọn tất cả', f_clear: 'Xóa', f_search: 'Tìm giá trị',
+      f_empty: '(Trống)', f_ok: 'OK', f_reset: 'Bỏ lọc', f_none: 'Không có giá trị phù hợp', f_count: 'Đã chọn {n} / {m}',
+      note_filtered: 'đang lọc ghi chú', col_box: 'Nhãn', ename_tip: 'English name trong mail', note_edit: 'Bấm để sửa (bấm vào link để mở ngay)',
+    },
+  };
+  Object.keys(MORE33).forEach(l => Object.assign(I18N[l], MORE33[l]));
 
   const STATUSES = ['new', 'wait', 'done'];
   const FILTERS = ['todo', 'reopen', 'wait', 'done', 'third', 'all'];
@@ -196,6 +245,7 @@
     data: null, threads: [], view: [], filter: 'todo', search: '', sort: {k: 'lastAt', desc: true}, shown: CHUNK,
     sel: null, dirty: false, req: 0, hreq: 0, pulse: '', saving: false, queued: null,
     checked: new Set(), history: [], histAll: false, msgs: null, detail: {}, mail: {}, members: null,
+    box: '', noteSel: null, boxes: null,   // label filter, "Ghi chú" filter (null = off, else a Set of notes), settings screen
   };
 
   // ================================================================ helpers
@@ -216,6 +266,58 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   }
+  // ---------------------------------------------------------------- links in notes -> one-click chips (like Google Sheets)
+  const URL_RE = /(?:https?:\/\/|www\.)[A-Za-z0-9\-._~:/?#\[\]@!$&()*+,;=%]+/gi;
+  const LINK_KINDS = [   // [host, path, icon, label]
+    [/^docs\.google\.com$/, /^\/spreadsheets\//, '📊', 'Google Sheets'],
+    [/^docs\.google\.com$/, /^\/document\//, '📄', 'Google Docs'],
+    [/^docs\.google\.com$/, /^\/presentation\//, '📽', 'Google Slides'],
+    [/^docs\.google\.com$/, /^\/forms\//, '📝', 'Google Forms'],
+    [/^forms\.gle$/, /./, '📝', 'Google Forms'],
+    [/^drive\.google\.com$/, /^\/drive\/(u\/\d+\/)?folders\//, '📁', 'Google Drive folder'],
+    [/^drive\.google\.com$/, /./, '📁', 'Google Drive'],
+    [/^mail\.google\.com$/, /./, '✉', 'Gmail'],
+    [/^calendar\.google\.com$/, /./, '📅', 'Google Calendar']
+  ];
+  function trimUrl(u) {   // "see https://a.b/c)." -> https://a.b/c
+    for (;;) {
+      const c = u.slice(-1);
+      if (c && ('.,;:!?*'.indexOf(c) >= 0 ||
+          (c === ')' && u.split('(').length < u.split(')').length) ||
+          (c === ']' && u.split('[').length < u.split(']').length))) u = u.slice(0, -1);
+      else return u;
+    }
+  }
+  function linkInfo(u) {
+    let p;
+    try { p = new URL(/^www\./i.test(u) ? 'https://' + u : u); } catch (e) { return null; }
+    if (!/^https?:$/.test(p.protocol) || p.hostname.indexOf('.') < 0) return null;
+    const host = p.hostname.replace(/^www\./i, '').toLowerCase();
+    const kind = LINK_KINDS.find(k => k[0].test(host) && k[1].test(p.pathname));
+    if (kind) return {href: p.href, icon: kind[2], label: kind[3]};
+    let rest = p.pathname === '/' ? '' : p.pathname;
+    try { rest = decodeURI(rest); } catch (e) { /* keep encoded */ }
+    if (rest.length > 24) rest = '/…' + rest.slice(-20);
+    return {href: p.href, icon: '🔗', label: host + rest};
+  }
+  /** Note text -> safe HTML: text escaped, every http(s) / www. link becomes a chip that opens in a new tab. */
+  function linkify(text) {
+    const s = String(text == null ? '' : text);
+    let out = '', last = 0, m;
+    URL_RE.lastIndex = 0;
+    while ((m = URL_RE.exec(s))) {
+      if (m.index && /[A-Za-z0-9.@\/_-]/.test(s.charAt(m.index - 1))) continue;   // "foo.www.bar" is not a link
+      const u = trimUrl(m[0]), info = u && linkInfo(u);
+      if (!info) continue;
+      out += esc(s.slice(last, m.index)) +
+        '<a class="lchip" href="' + esc(info.href) + '" target="_blank" rel="noopener noreferrer" title="' + esc(info.href) + '">' +
+        '<span class="lc-i">' + info.icon + '</span><span class="lc-t">' + esc(info.label) + '</span></a>';
+      last = m.index + u.length;
+      URL_RE.lastIndex = last;
+    }
+    return out + esc(s.slice(last));
+  }
+
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function hm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function fmtFull(ms) {
@@ -258,6 +360,42 @@
   }
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* private window: not remembered */ } }
   function recall(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+  // ---------------------------------------------------------------- unsaved notes survive a reload (new version, closed tab)
+  const DRAFT = 'mt-draft:';
+  function draftOf(id) {
+    try { const d = JSON.parse(recall(DRAFT + id) || 'null'); return d && typeof d.note === 'string' ? d : null; } catch (e) { return null; }
+  }
+  function saveDraft(id, note) { store(DRAFT + id, JSON.stringify({note: note, at: Date.now()})); }
+  function dropDraft(id, onlyIf) {
+    const d = draftOf(id);
+    if (d && (onlyIf === undefined || d.note === onlyIf)) { try { localStorage.removeItem(DRAFT + id); } catch (e) { /* ignore */ } }
+  }
+  function cleanDrafts() {   // drafts older than 14 days are dropped
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf(DRAFT) === 0) { const d = draftOf(k.slice(DRAFT.length)); if (!d || Date.now() - (d.at || 0) > 14 * 864e5) localStorage.removeItem(k); }
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------------------------------------------------------------- "English name: ..." in the mail's own text
+  // (not in the quoted older mail below it: the search stops at the first quote header / "> " line)
+  const QUOTE_HEAD = /^(-{2,}\s*(original message|forwarded message|元のメッセージ|転送されたメッセージ|オリジナルメッセージ)|on\b.{0,200}\bwrote:?$|.{0,160}<[^<>\s]+@[^<>\s]+>\s*(wrote)?\s*[:：]$|(from|差出人|送信者)\s*[:：])/i;
+  function englishName(text) {
+    const lines = String(text || '').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (line.charAt(0) === '>' || QUOTE_HEAD.test(line)) break;
+      const m = /english\s*name\s*[:：]\s*(.+)$/i.exec(line);
+      if (m) {
+        const name = m[1].replace(/[*_|]+/g, ' ').split(/\s{2,}|\t/)[0].trim().slice(0, 40);
+        if (name) return name;
+      }
+    }
+    return '';
+  }
 
   // ================================================================ confirm before every change
   let confirmDone = null, confirmArmed = false;
@@ -302,6 +440,8 @@
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
     setThemeIcon();
     $('membersHint').textContent = t('members_hint');
+    if (state.boxes) renderBoxesTable();
+    if (!$('notePop').classList.contains('hidden')) renderNotePop();
     if (!state.data) return;
     renderUser();
     renderSyncLine();
@@ -373,6 +513,7 @@
     $('userChip').title = me.email + '\n' + role.textContent;
     if (d.sheetUrl) { $('sheetBtn').href = d.sheetUrl; $('sheetBtn').classList.remove('hidden'); }
     $('membersBtn').classList.toggle('hidden', !me.admin);
+    $('boxesBtn').classList.toggle('hidden', !me.admin);
     $('userChip').title += '\nMail Threads v' + d.version;
   }
 
@@ -394,9 +535,28 @@
     return true;
   }
 
+  // ---------------------------------------------------------------- mailbox labels (SC / CS / Shiire ...)
+  function boxIndex() { return state.box && state.data ? (state.data.labels || []).indexOf(state.box) : -1; }
+  function inBox(x, i) { if (i === undefined) i = boxIndex(); return i < 0 || (x.bx || []).indexOf(i) >= 0; }
+  function noteKey(x) { return String(x.note || '').trim(); }
+
+  function renderBoxes() {
+    const labels = (state.data && state.data.labels) || [];
+    if (state.box && labels.indexOf(state.box) < 0) state.box = '';
+    $('boxBar').classList.toggle('hidden', !labels.length);
+    if (!labels.length) { $('boxBar').innerHTML = ''; return; }
+    $('boxBar').innerHTML = [''].concat(labels).map((l, k) => {
+      const n = state.threads.filter(x => inBox(x, k - 1) && passes(x, state.filter)).length;
+      return '<button class="bchip' + (l === state.box ? ' on' : '') + '" data-b="' + esc(l) + '" role="tab">' + esc(l || t('box_all')) +
+        '<span class="count">' + n + '</span></button>';
+    }).join('');
+  }
+
   function renderTabs() {
+    renderBoxes();
+    const bi = boxIndex();
     $('filters').innerHTML = FILTERS.map(f => {
-      const n = state.threads.filter(x => passes(x, f)).length;
+      const n = state.threads.filter(x => inBox(x, bi) && passes(x, f)).length;
       return '<button class="tab t-' + f + (f === state.filter ? ' on' : '') + '" data-f="' + f + '" role="tab">' + esc(t('f_' + f)) +
         '<span class="count' + (n ? ' n' : '') + '">' + n + '</span></button>';
     }).join('');
@@ -404,8 +564,10 @@
 
   function applyView() {
     const words = fold(state.search.trim()).split(/\s+/).filter(Boolean);
+    const bi = boxIndex(), sel = state.noteSel;
     state.view = state.threads.filter(x => {
-      if (!passes(x, state.filter)) return false;
+      if (!passes(x, state.filter) || !inBox(x, bi)) return false;
+      if (sel && !sel.has(noteKey(x))) return false;
       if (!words.length) return true;
       if (!x._hay) x._hay = fold([subjectOf(x), x.lastFrom, x.lastTo, x.lastCc, x.note, x.by, x.newPeople.join(' ')].join(' '));
       return words.every(w => x._hay.indexOf(w) >= 0);
@@ -424,7 +586,7 @@
         esc(subjectOf(x)) + '</div>' +
         '<div class="people"><span class="' + (x.oursLast ? 'us' : '') + '">' + esc(x.lastFrom) + '</span> → ' + esc(x.lastTo) +
         '<span class="tags">✉ ' + x.count + (x.att ? ' · 📎 ' + x.att : '') + '</span></div></td>' +
-      '<td class="c-note"><div class="txt">' + esc(x.note) + '</div></td>' +
+      '<td class="c-note"><div class="txt">' + linkify(x.note) + '</div></td>' +
       '<td class="c-time" title="' + esc(fmtFull(x.lastAt)) + '">' + esc(rel(x.lastAt)) + '</td></tr>';
   }
 
@@ -439,10 +601,12 @@
     if (keep) wrap.scrollTop = top;
     watchMore();
     $('listEmpty').classList.toggle('hidden', state.view.length > 0);
-    $('shown').textContent = t('shown', {n: state.view.length, m: state.threads.length});
+    $('shown').textContent = t('shown', {n: state.view.length, m: state.threads.length}) + (state.noteSel ? '  ·  ' + t('note_filtered') : '');
     document.querySelectorAll('#list th.sortable').forEach(th => {
-      th.textContent = t(th.dataset.i18n) + (th.dataset.k === state.sort.k ? (state.sort.desc ? ' ↓' : ' ↑') : '');
+      const l = th.querySelector('.th-l');
+      l.textContent = t(l.dataset.i18n) + (th.dataset.k === state.sort.k ? (state.sort.desc ? ' ↓' : ' ↑') : '');
     });
+    $('noteFilterBtn').classList.toggle('on', !!state.noteSel);
     const visible = state.view.map(x => x.id);
     $('checkAll').checked = visible.length > 0 && visible.every(id => state.checked.has(id));
     $('checkAll').disabled = !canEdit();
@@ -480,6 +644,54 @@
   function refreshRows() {    // after a change: same filter / search, keep scroll
     renderTabs();
     renderList(true);
+  }
+
+  // ================================================================ "Ghi chú" filter (like a Google Sheets column filter)
+  let np = null;   // open popup: {values, counts, checked}
+
+  function openNotePop() {
+    const counts = new Map(), bi = boxIndex();
+    state.threads.forEach(x => {
+      if (!inBox(x, bi) || !passes(x, state.filter)) return;
+      const k = noteKey(x);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    });
+    if (state.noteSel) state.noteSel.forEach(k => { if (!counts.has(k)) counts.set(k, 0); });   // chosen values stay listed
+    const values = Array.from(counts.keys()).sort((a, b) => a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, L));
+    np = {values: values, counts: counts, checked: new Set(state.noteSel ? values.filter(v => state.noteSel.has(v)) : values)};
+    $('npSearch').value = '';
+    renderNotePop();
+    const pop = $('notePop'), r = $('noteFilterBtn').getBoundingClientRect();
+    pop.classList.remove('hidden');
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+    pop.style.top = Math.min(r.bottom + 4, window.innerHeight - pop.offsetHeight - 8) + 'px';
+    setTimeout(() => $('npSearch').focus(), 20);
+  }
+  function closeNotePop() { $('notePop').classList.add('hidden'); np = null; }
+
+  function npVisible() {
+    const q = fold($('npSearch').value.trim());
+    return np.values.map((v, i) => i).filter(i => !q || fold(np.values[i] || t('f_empty')).indexOf(q) >= 0);
+  }
+
+  function renderNotePop() {
+    if (!np) return;
+    const vis = npVisible();
+    $('npList').innerHTML = vis.length ? vis.map(i => {
+      const v = np.values[i], first = v.split(/\r?\n/)[0];
+      return '<label title="' + esc(v || t('f_empty')) + '"><input type="checkbox" data-i="' + i + '"' + (np.checked.has(v) ? ' checked' : '') + '>' +
+        '<span class="v' + (v ? '' : ' empty-v') + '">' + esc(v ? first + (first !== v ? ' …' : '') : t('f_empty')) + '</span>' +
+        '<span class="n">' + np.counts.get(v) + '</span></label>';
+    }).join('') : '<div class="none">' + esc(t('f_none')) + '</div>';
+    $('npCount').textContent = t('f_count', {n: np.checked.size, m: np.values.length});
+  }
+
+  function applyNotePop() {
+    if (!np) return;
+    state.noteSel = np.checked.size === np.values.length ? null : new Set(np.checked);
+    closeNotePop();
+    renderList();
+    $('listWrap').scrollTop = 0;
   }
 
   // ================================================================ bulk
@@ -522,6 +734,7 @@
   function select(id, fromUser) {
     if (id === state.sel) { if (fromUser) $('main').classList.add('show-detail'); return true; }
     if (state.dirty && !window.confirm(t('confirm_discard'))) return false;
+    if (state.dirty && state.sel) dropDraft(state.sel);
     state.sel = id;
     state.dirty = false;
     state.histAll = false;
@@ -556,16 +769,44 @@
     $('noEdit').textContent = t('no_edit');
     $('noEdit').classList.toggle('hidden', edit);
     if (!keepNote || !state.dirty) {
-      $('noteBox').value = x.note;
-      state.dirty = false;
+      // a note typed but not saved (page reloaded, new version deployed...) comes back, marked "unsaved"
+      const d = edit ? draftOf(x.id) : null;
+      if (d && d.note !== x.note) {
+        $('noteBox').value = d.note;
+        state.dirty = true;
+      } else {
+        if (d) dropDraft(x.id);
+        $('noteBox').value = x.note;
+        state.dirty = false;
+      }
     }
     $('noteBox').readOnly = !edit;
     $('noteBox').classList.toggle('dirty', state.dirty);
     $('unsaved').classList.toggle('hidden', !state.dirty);
     $('saveNoteBtn').disabled = state.saving || !edit;
     $('saveNoteBtn').classList.toggle('hidden', !edit);
+    renderNoteView();
     $('noteInfo').textContent = x.changedAt ? t('last_change', {t: fmtFull(x.changedAt * 1000), who: x.by}) :
       t('not_tracked') + (edit ? '  ·  ' + t('ctrl_enter') : '');
+  }
+
+  /** A note with links is shown with one-click chips; clicking beside them (or Enter) opens the text box to edit. */
+  function renderNoteView() {
+    const box = $('noteBox'), v = $('noteView');
+    const html = document.activeElement === box ? '' : linkify(box.value);
+    const show = html.indexOf('class="lchip"') >= 0;
+    v.innerHTML = show ? html : '';
+    v.classList.toggle('hidden', !show);
+    v.classList.toggle('dirty', state.dirty);
+    v.classList.toggle('ro', box.readOnly);
+    box.classList.toggle('hidden', show);
+  }
+  function editNote() {
+    const box = $('noteBox');
+    $('noteView').classList.add('hidden');
+    box.classList.remove('hidden');
+    box.focus();
+    if (!box.readOnly) { const n = box.value.length; box.setSelectionRange(n, n); }
   }
 
   // ---------------------------------------------------------------- status / note (always confirmed first)
@@ -603,9 +844,11 @@
       const r = await run('apiSetStatus', x.id, x.status, note, !!noteOnly);
       Object.assign(x, {status: r.status, note: r.note, statusAt: r.statusAt, changedAt: r.changedAt, by: r.by});
       x.reopened = reopened(x);
+      dropDraft(x.id, note);   // a newer text typed while saving stays as a draft
       toast(noteOnly ? t('note_saved') : t('saved', {s: t('s_' + r.status)}));
     } catch (e) {
       Object.assign(x, before);
+      if (note !== before.note && !draftOf(x.id)) saveDraft(x.id, note);   // the typed note is never lost
       toast(t('save_fail', {e: errText(e)}), true);
     } finally {
       state.saving = false;
@@ -668,7 +911,7 @@
     $('activity').innerHTML = rows.length ? list.map(h =>
       '<li><span>' + pill(h.status === 'doing' ? 'doing' : h.status).replace('p-doing', 'p-new') + '</span>' +
       '<span class="who">' + esc(fmtFull(h.at * 1000)) + ' · ' + esc(h.by) + (h.pc && h.pc !== 'web' ? ' (' + esc(h.pc) + ')' : '') + '</span>' +
-      (h.note ? '<span class="n">' + esc(h.note) + '</span>' : '') + '</li>').join('')
+      (h.note ? '<span class="n">' + linkify(h.note) + '</span>' : '') + '</li>').join('')
       : '<li class="muted">' + esc(t('no_activity')) + '</li>';
     const more = rows.length > HISTORY_SHORT;
     $('activityAll').classList.toggle('hidden', !more);
@@ -693,9 +936,11 @@
       const files = m.files || [];
       const dir = m.ours ? 'out' : 'in';
       const snippet = content ? String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+      const ename = content ? englishName(m.text) : '';
       const head = '<div class="msg-head"' + (content ? ' role="button" tabindex="0" aria-label="' + esc(t('expand')) + '"' : '') + '>' +
         (content ? '<span class="chev" aria-hidden="true">›</span>' : '') +
-        '<span class="dirb ' + dir + '">' + (m.ours ? '→ ' + esc(t('sent')) : '← ' + esc(t('received'))) + '</span>' +
+        '<span class="dirwrap">' + (ename ? '<span class="ename" title="' + esc(t('ename_tip') + ': ' + ename) + '">👤 ' + esc(ename) + '</span>' : '') +
+        '<span class="dirb ' + dir + '">' + (m.ours ? '→ ' + esc(t('sent')) : '← ' + esc(t('received'))) + '</span></span>' +
         '<span class="msg-from">' + esc(m.fromName && m.fromName !== m.from ? m.fromName + ' <' + m.from + '>' : m.from) + '</span>' +
         '<span class="msg-time" title="' + esc(fmtFull(m.at)) + '">' + esc(fmtFull(m.at)) + '</span>' +
         '<div class="msg-to">' + esc(t('to')) + ': ' + esc(m.to.join(', ') || '—') + (m.cc.length ? '  ·  ' + esc(t('cc')) + ': ' + esc(m.cc.join(', ')) : '') + '</div>' +
@@ -973,6 +1218,87 @@
     } catch (e) { toast(errText(e), true); }
   }
 
+  // ================================================================ settings: watched mailboxes + labels (admins)
+  async function openBoxes() {
+    $('boxes').classList.remove('hidden');
+    requestAnimationFrame(() => $('boxes').classList.add('show'));
+    $('boxesBody').innerHTML = '<tr><td colspan="3"><span class="sk sk-line"></span></td></tr>';
+    try {
+      state.boxes = await run('apiBoxes');
+      renderBoxesTable();
+    } catch (e) {
+      $('boxesBody').innerHTML = '<tr><td colspan="3" class="muted">' + esc(errText(e)) + '</td></tr>';
+    }
+  }
+  function closeBoxes() {
+    $('boxes').classList.remove('show');
+    $('boxes').classList.add('hidden');
+  }
+
+  function renderBoxesTable() {
+    const v = state.boxes;
+    $('boxesBody').innerHTML = v.boxes.length ? v.boxes.map(b =>
+      '<tr data-addr="' + esc(b.addr) + '">' +
+      '<td><input class="b-in" data-f="label" maxlength="30" value="' + esc(b.label) + '"></td>' +
+      '<td><input class="b-in" data-f="addr" value="' + esc(b.addr) + '"></td>' +
+      '<td class="m-acts"><button class="btn btn-primary btn-sm hidden" data-act="save">' + esc(t('save')) + '</button>' +
+      '<button class="icon-btn danger" data-act="remove" title="' + esc(t('remove')) + '">🗑</button></td></tr>').join('')
+      : '<tr><td colspan="3" class="muted">' + esc(t('no_boxes')) + '</td></tr>';
+    $('boxOther').textContent = v.other.length ? t('box_other', {list: v.other.join(', ')}) : '';
+    $('boxOther').classList.toggle('hidden', !v.other.length);
+  }
+
+  function boxOf(tr) { return state.boxes.boxes.filter(b => b.addr === tr.dataset.addr)[0]; }
+  function boxValues(tr) {
+    return {label: tr.querySelector('[data-f="label"]').value.trim(), addr: tr.querySelector('[data-f="addr"]').value.trim().toLowerCase()};
+  }
+
+  /** After a change: the list gets the new label filters; a new address is fetched from Gmail at once. */
+  async function boxesChanged(fetch) {
+    await load();
+    if (fetch) syncNow();
+  }
+
+  async function addBox() {
+    const label = $('boxLabel').value.trim(), addr = $('boxAddr').value.trim().toLowerCase();
+    if (!label) { toast(t('err_E_LABEL'), true); $('boxLabel').focus(); return; }
+    if (!addr) { toast(t('err_E_ADDR'), true); $('boxAddr').focus(); return; }
+    if (!(await ask(t('c_box_add', {label: label, addr: addr}), '<div class="cline">' + esc(t('c_box_add_body')) + '</div>'))) return;
+    try {
+      state.boxes = await run('apiSaveBox', {orig: '', label: label, addr: addr});
+      renderBoxesTable();
+      $('boxLabel').value = '';
+      $('boxAddr').value = '';
+      toast(t('box_added', {label: label}));
+      boxesChanged(true);
+    } catch (e) { toast(errText(e), true); }
+  }
+
+  async function saveBox(tr) {
+    const b = boxOf(tr), n = boxValues(tr);
+    if (!b || (n.label === b.label && n.addr === b.addr)) return;
+    const body = (n.label !== b.label ? '<div class="cline"><b>' + esc(t('col_label')) + '</b>: ' + esc(b.label) + ' <span class="arrow">→</span> ' + esc(n.label) + '</div>' : '') +
+      (n.addr !== b.addr ? '<div class="cline"><b>' + esc(t('col_addr')) + '</b>: ' + esc(b.addr) + ' <span class="arrow">→</span> ' + esc(n.addr) + '</div>' : '');
+    if (!(await ask(t('c_box_save', {addr: b.addr}), body))) return;
+    try {
+      state.boxes = await run('apiSaveBox', {orig: b.addr, label: n.label, addr: n.addr});
+      renderBoxesTable();
+      toast(t('box_saved', {label: n.label}));
+      boxesChanged(n.addr !== b.addr);
+    } catch (e) { toast(errText(e), true); }
+  }
+
+  async function removeBox(tr) {
+    const b = boxOf(tr);
+    if (!b || !(await ask(t('c_box_remove', {label: b.label}), '<div class="cline">' + esc(t('c_box_remove_body')) + '</div>'))) return;
+    try {
+      state.boxes = await run('apiRemoveBox', b.addr);
+      renderBoxesTable();
+      toast(t('box_removed', {label: b.label}));
+      boxesChanged(false);
+    } catch (e) { toast(errText(e), true); }
+  }
+
   // ================================================================ right-click menu
   function openMenu(px, py) {
     const x = byId(state.sel);
@@ -987,12 +1313,13 @@
 
   // ================================================================ export (CSV that Excel opens: UTF-8 with BOM)
   function exportCsv() {
-    const head = [t('col_status'), t('col_conv'), t('csv_from'), t('csv_to'), 'Cc', t('col_time'), t('csv_count'), t('csv_files'),
+    const head = [t('col_status'), t('col_box'), t('col_conv'), t('csv_from'), t('csv_to'), 'Cc', t('col_time'), t('csv_count'), t('csv_files'),
                   t('col_note'), t('csv_by'), t('csv_third')];
+    const labels = state.data.labels || [];
     const cell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
     const lines = [head.map(cell).join(',')].concat(state.view.map(x => [
-      t('s_' + statusKey(x)), subjectOf(x), x.lastFrom, x.lastTo, x.lastCc, fmtFull(x.lastAt), x.count, x.att, x.note, x.by,
-      x.newPeople.join(', ')].map(cell).join(',')));
+      t('s_' + statusKey(x)), (x.bx || []).map(i => labels[i]).join(', '), subjectOf(x), x.lastFrom, x.lastTo, x.lastCc, fmtFull(x.lastAt),
+      x.count, x.att, x.note, x.by, x.newPeople.join(', ')].map(cell).join(',')));
     const blob = new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
     const a = document.createElement('a'), d = new Date();
     a.href = URL.createObjectURL(blob);
@@ -1128,11 +1455,40 @@
       renderList();
       $('listWrap').scrollTop = 0;
     });
+    $('boxBar').addEventListener('click', e => {
+      const b = e.target.closest('.bchip');
+      if (!b) return;
+      state.box = b.dataset.b;
+      store('mt-box', state.box);
+      renderTabs();
+      renderList();
+      $('listWrap').scrollTop = 0;
+    });
     $('search').addEventListener('input', e => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => { state.search = e.target.value; renderList(); $('listWrap').scrollTop = 0; }, 120);
     });
+    // "Ghi chú" filter popup
+    $('npSearch').addEventListener('input', renderNotePop);
+    $('npSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyNotePop(); } });
+    $('npList').addEventListener('change', e => {
+      const box = e.target.closest('input[data-i]');
+      if (!box || !np) return;
+      const v = np.values[Number(box.dataset.i)];
+      if (box.checked) np.checked.add(v); else np.checked.delete(v);
+      $('npCount').textContent = t('f_count', {n: np.checked.size, m: np.values.length});
+    });
+    $('npAll').addEventListener('click', () => { npVisible().forEach(i => np.checked.add(np.values[i])); renderNotePop(); });
+    $('npNone').addEventListener('click', () => { npVisible().forEach(i => np.checked.delete(np.values[i])); renderNotePop(); });
+    $('npOk').addEventListener('click', applyNotePop);
+    $('npCancel').addEventListener('click', closeNotePop);
+    $('npReset').addEventListener('click', () => { state.noteSel = null; closeNotePop(); renderList(); });
     document.querySelector('#list thead').addEventListener('click', e => {
+      if (e.target.closest('#noteFilterBtn')) {
+        e.stopPropagation();
+        if (np) closeNotePop(); else openNotePop();
+        return;
+      }
       const th = e.target.closest('th.sortable');
       if (!th) return;
       const k = th.dataset.k;
@@ -1147,7 +1503,7 @@
     const body = $('listBody');
     body.addEventListener('click', e => {
       const tr = e.target.closest('tr[data-id]');
-      if (!tr) return;
+      if (!tr || e.target.closest('a.lchip')) return;   // a link in the note just opens
       if (e.target.matches('input[data-check]')) {
         if (e.target.checked) state.checked.add(tr.dataset.id); else state.checked.delete(tr.dataset.id);
         renderBulk();
@@ -1157,25 +1513,34 @@
       }
       select(tr.dataset.id, true);
     });
-    body.addEventListener('dblclick', e => { const tr = e.target.closest('tr[data-id]'); if (tr && select(tr.dataset.id, true) && canEdit()) $('noteBox').focus(); });
+    body.addEventListener('dblclick', e => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a.lchip') && select(tr.dataset.id, true) && canEdit()) editNote(); });
     body.addEventListener('contextmenu', e => {
       const tr = e.target.closest('tr[data-id]');
-      if (!tr) return;
+      if (!tr || e.target.closest('a.lchip')) return;   // the browser's own link menu (copy link...)
       e.preventDefault();
       if (select(tr.dataset.id)) openMenu(e.clientX, e.clientY);
     });
     $('bulkBtns').addEventListener('click', e => { const b = e.target.closest('button'); if (b) bulkSet(b.dataset.s); });
     $('bulkClear').addEventListener('click', () => { state.checked.clear(); renderList(true); renderBulk(); });
     $('ctxMenu').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; closeMenu(); askStatus(b.dataset.s); });
-    document.addEventListener('click', e => { if (!e.target.closest('#ctxMenu')) closeMenu(); });
-    window.addEventListener('resize', closeMenu);
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#ctxMenu')) closeMenu();
+      if (np && !e.target.closest('#notePop') && !e.target.closest('#noteFilterBtn')) closeNotePop();
+    });
+    window.addEventListener('resize', () => { closeMenu(); closeNotePop(); });
     $('listWrap').addEventListener('scroll', closeMenu);
     $('statusBtns').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) askStatus(b.dataset.s); });
     $('noteBox').addEventListener('input', () => {
       const x = byId(state.sel);
       state.dirty = !!x && $('noteBox').value !== x.note;
+      if (x) { if (state.dirty) saveDraft(x.id, $('noteBox').value); else dropDraft(x.id); }
       $('noteBox').classList.toggle('dirty', state.dirty);
       $('unsaved').classList.toggle('hidden', !state.dirty);
+    });
+    $('noteBox').addEventListener('blur', renderNoteView);
+    $('noteView').addEventListener('click', e => { if (!e.target.closest('a.lchip') && canEdit()) editNote(); });
+    $('noteView').addEventListener('keydown', e => {
+      if (e.target === $('noteView') && (e.key === 'Enter' || e.key === ' ') && canEdit()) { e.preventDefault(); e.stopPropagation(); editNote(); }
     });
     $('noteBox').addEventListener('keydown', e => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); askNote(); }
@@ -1230,6 +1595,30 @@
       const tr = b.closest('tr[data-email]');
       if (b.dataset.act === 'save') saveMember(tr); else removeMember(tr);
     });
+    // settings: mailboxes
+    $('boxesBtn').addEventListener('click', openBoxes);
+    $('boxesClose').addEventListener('click', closeBoxes);
+    $('boxes').addEventListener('click', e => { if (e.target === $('boxes')) closeBoxes(); });
+    $('boxAddBtn').addEventListener('click', addBox);
+    ['boxLabel', 'boxAddr'].forEach(id => $(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addBox(); }
+    }));
+    $('boxesBody').addEventListener('input', e => {
+      const tr = e.target.closest('tr[data-addr]');
+      if (!tr) return;
+      const b = boxOf(tr), n = boxValues(tr);
+      tr.querySelector('[data-act="save"]').classList.toggle('hidden', !b || (n.label === b.label && n.addr === b.addr));
+    });
+    $('boxesBody').addEventListener('keydown', e => {
+      const tr = e.target.closest('tr[data-addr]');
+      if (tr && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); saveBox(tr); }
+    });
+    $('boxesBody').addEventListener('click', e => {
+      const b = e.target.closest('button[data-act]');
+      if (!b) return;
+      const tr = b.closest('tr[data-addr]');
+      if (b.dataset.act === 'save') saveBox(tr); else removeBox(tr);
+    });
     document.addEventListener('keydown', e => {
       if (confirmDone) {     // the confirm dialog has the keyboard
         if (e.key === 'Escape') { e.preventDefault(); closeConfirm(false); }
@@ -1238,23 +1627,27 @@
       }
       if (e.key === 'Escape') {
         closeMenu();
+        if (np) { closeNotePop(); return; }
+        if (!$('boxes').classList.contains('hidden')) { closeBoxes(); return; }
         if (!$('members').classList.contains('hidden')) { closeMembers(); return; }
         if (typing(document.activeElement)) document.activeElement.blur();
         return;
       }
-      if (!$('members').classList.contains('hidden')) return;
+      if (!$('members').classList.contains('hidden') || !$('boxes').classList.contains('hidden') || np) return;
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target.closest && e.target.closest('.msg-head')) return;
+      if (e.target.closest && e.target.closest('.msg-head, a[href]')) return;
       if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
       if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); moveSelection(1); return; }
       if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); moveSelection(-1); return; }
-      if (e.key === 'Enter' && state.sel && canEdit()) { e.preventDefault(); $('noteBox').focus(); return; }
+      if (e.key === 'Enter' && state.sel && canEdit()) { e.preventDefault(); editNote(); return; }
       const n = ['1', '2', '3'].indexOf(e.key);
       if (n >= 0 && state.sel) { e.preventDefault(); askStatus(STATUSES[n]); }
     });
     window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
   }
 
+  state.box = recall('mt-box') || '';
+  cleanDrafts();
   initLang();
   initTheme();
   applyLang();

@@ -27,6 +27,7 @@
         <option value="vi">Tiếng Việt</option>
       </select>
       <button class="icon-btn" id="themeBtn" aria-label="Theme">☾</button>
+      <button class="btn hidden" id="boxesBtn"><span class="ico">⚙</span> <span data-i18n="settings"></span></button>
       <button class="btn hidden" id="membersBtn"><span class="ico">👥</span> <span data-i18n="members"></span></button>
       <a class="icon-btn hidden" id="sheetBtn" target="_blank" rel="noopener noreferrer" data-i18n-title="openSheet">▦</a>
       <div class="user" id="userChip" tabindex="0">
@@ -40,6 +41,7 @@
   <main class="main" id="main">
     <!-- list -->
     <section class="pane list-pane">
+      <div class="boxbar hidden" id="boxBar" role="tablist"></div>
       <div class="tabs" id="filters" role="tablist"></div>
       <div class="list-tools">
         <div class="search-box"><span class="ico">⌕</span><input id="search" type="search" autocomplete="off" data-i18n-ph="search"></div>
@@ -55,10 +57,10 @@
         <table class="list" id="list">
           <thead><tr>
             <th class="c-check"><input type="checkbox" id="checkAll" aria-label="all"></th>
-            <th class="c-status sortable" data-k="status" data-i18n="col_status"></th>
-            <th class="c-conv sortable" data-k="subject" data-i18n="col_conv"></th>
-            <th class="c-note sortable" data-k="note" data-i18n="col_note"></th>
-            <th class="c-time sortable" data-k="lastAt" data-i18n="col_time"></th>
+            <th class="c-status sortable" data-k="status"><span class="th-l" data-i18n="col_status"></span></th>
+            <th class="c-conv sortable" data-k="subject"><span class="th-l" data-i18n="col_conv"></span></th>
+            <th class="c-note sortable" data-k="note"><span class="th-l" data-i18n="col_note"></span><button type="button" class="fbtn" id="noteFilterBtn" data-i18n-title="filter_note" aria-haspopup="dialog">⏷</button></th>
+            <th class="c-time sortable" data-k="lastAt"><span class="th-l" data-i18n="col_time"></span></th>
           </tr></thead>
           <tbody id="listBody"></tbody>
         </table>
@@ -82,6 +84,7 @@
           <div class="seg-status" id="statusBtns"></div>
           <div class="readonly hidden" id="noEdit"></div>
           <div class="block-title note-title"><span data-i18n="note"></span><span class="unsaved hidden" id="unsaved" data-i18n="unsaved"></span></div>
+          <div class="note-view hidden" id="noteView" tabindex="0" data-i18n-title="note_edit"></div>
           <textarea id="noteBox" maxlength="5000" data-i18n-ph="note_ph"></textarea>
           <div class="note-foot">
             <span class="muted" id="noteInfo"></span>
@@ -106,6 +109,24 @@
 </div>
 
 <div class="menu hidden" id="ctxMenu"></div>
+
+<!-- "Ghi chú" column filter (like a Google Sheets filter) -->
+<div class="fpop hidden" id="notePop" role="dialog" aria-labelledby="notePopTitle">
+  <div class="fpop-title" id="notePopTitle" data-i18n="filter_by_values"></div>
+  <div class="fpop-links">
+    <button type="button" class="link" id="npAll" data-i18n="f_select_all"></button><span class="dot">·</span>
+    <button type="button" class="link" id="npNone" data-i18n="f_clear"></button>
+    <span class="muted" id="npCount"></span>
+  </div>
+  <div class="search-box fpop-search"><span class="ico">⌕</span><input id="npSearch" type="search" autocomplete="off" data-i18n-ph="f_search"></div>
+  <div class="fpop-list" id="npList"></div>
+  <div class="fpop-foot">
+    <button type="button" class="link" id="npReset" data-i18n="f_reset"></button>
+    <span class="grow"></span>
+    <button type="button" class="btn btn-sm" id="npCancel" data-i18n="cancel"></button>
+    <button type="button" class="btn btn-primary btn-sm" id="npOk" data-i18n="f_ok"></button>
+  </div>
+</div>
 <div class="toast hidden" id="toast" role="status"></div>
 
 <!-- confirm before every change -->
@@ -143,6 +164,28 @@
         </tr></thead>
         <tbody id="membersBody"></tbody>
       </table>
+    </div>
+  </div>
+</div>
+
+<!-- settings: watched mailboxes + their labels (admins) -->
+<div class="overlay hidden" id="boxes" role="dialog" aria-modal="true" aria-labelledby="boxesTitle">
+  <div class="mbox bbox">
+    <div class="mbox-head">
+      <div><div class="mbox-title" id="boxesTitle" data-i18n="boxes_title"></div><div class="muted" data-i18n="boxes_hint"></div></div>
+      <button class="icon-btn" id="boxesClose" aria-label="close">✕</button>
+    </div>
+    <div class="madd">
+      <input id="boxLabel" type="text" autocomplete="off" maxlength="30" data-i18n-ph="label_ph" class="in-label">
+      <input id="boxAddr" type="email" autocomplete="off" data-i18n-ph="addr_ph">
+      <button class="btn btn-primary btn-sm" id="boxAddBtn"><span class="ico">＋</span> <span data-i18n="add_box"></span></button>
+    </div>
+    <div class="mtable-wrap">
+      <table class="mtable">
+        <thead><tr><th data-i18n="col_label"></th><th data-i18n="col_addr"></th><th></th></tr></thead>
+        <tbody id="boxesBody"></tbody>
+      </table>
+      <div class="muted box-other hidden" id="boxOther"></div>
     </div>
   </div>
 </div>

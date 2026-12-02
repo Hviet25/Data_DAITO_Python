@@ -29,11 +29,23 @@
  *
  * The Events / Users tabs use exactly the format of the desktop tool's "Google Sheet" sharing mode, so the
  * desktop tool and the web page can share statuses and notes (Phase 5).
+ *
+ * UPDATING THE CODE WITHOUT LOSING STATUSES / NOTES (read before every update):
+ *  - Statuses and notes live ONLY in the "Events" tab of this spreadsheet (one row per change, never edited or
+ *    deleted by the code). New code reads the same rows, so nothing is reset as long as you:
+ *      1. paste the new files into THIS Apps Script project (Extensions -> Apps Script of THIS spreadsheet) - never a
+ *         new project / a copy of the spreadsheet;
+ *      2. Deploy -> Manage deployments -> ✎ Edit -> Version: "New version" -> Deploy (same link for everybody);
+ *      3. never delete / rename / reorder the tabs or their columns (Events, Threads, Users, Hộp thư ...).
+ *  - Menu Mail Threads -> "Sao lưu dữ liệu" makes a full copy of the spreadsheet first (recommended).
+ *  - Rules for whoever changes this code: only ADD columns at the end of a tab, never rename a status key
+ *    (add the old one to LEGACY_STATUS instead), and put APP_VERSION / a new name in a cache key whose value
+ *    changes shape.
  */
 
-const APP_VERSION = '3.2';
+const APP_VERSION = '3.3';
 const TAB = {SETTINGS: 'Settings', USERS: 'Users', THREADS: 'Threads', EVENTS: 'Events', CURRENT: 'Hiện trạng', LOG: 'Log',
-             ACCESS: 'Truy cập', SECURITY: 'Bảo mật', ADMIN: 'Quản trị'};
+             ACCESS: 'Truy cập', SECURITY: 'Bảo mật', ADMIN: 'Quản trị', BOXES: 'Hộp thư'};
 
 // Only Google accounts of these domains may open the page (exact match, checked on every call). The mail account
 // that runs the script is always allowed. To add a domain: add it here and deploy a new version.
@@ -81,6 +93,7 @@ const THREAD_COLS = [
   ['lastCc', 'Cc (mail cuối)'], ['oursLast', 'Mail cuối là bên mình'], ['att', 'Tệp'], ['third', 'Bên thứ 3'],
   ['newPeople', 'Người mới tham gia'], ['root', 'Message-ID đầu'], ['ids', 'ids'], ['meta', 'meta'],
   ['syncedAt', 'Đồng bộ lúc'],
+  ['hits', 'Địa chỉ theo dõi trong hội thoại'],   // added in 3.3 - new columns only ever go at the END
 ];
 const THREAD_KEYS = THREAD_COLS.map(c => c[0]);
 
@@ -102,6 +115,11 @@ const BATCH = 20;                          // threads whose messages are fetched
 const MAX_META_CHARS = 45000;              // a Sheet cell holds 50,000 characters
 const MAX_IDS = 300;
 
+// "Hộp thư" tab: one watched address per row with its label (the page shows one filter per label)
+const BOX_HEAD = ['Nhãn', 'Địa chỉ (email hoặc @tênmiền)'];
+const MAX_BOXES = 40;
+const SEED_LABELS = {sc: 'SC', return: 'CS', shiire: 'Shiire'};   // first run: labels for the old watch list
+
 
 // ================================================================ menu / setup
 function onOpen() {
@@ -110,6 +128,8 @@ function onOpen() {
     .addItem('Đồng bộ ngay', 'syncNow')
     .addItem('Đồng bộ lại từ đầu (theo lookbackDays)', 'resyncAll')
     .addItem('Tạo khóa cho tool máy tính', 'makeKeys')
+    .addSeparator()
+    .addItem('Sao lưu dữ liệu (tạo bản sao Sheet)', 'backupNow')
     .addToUi();
 }
 
@@ -127,7 +147,8 @@ function setup() {
   }
   tab_(ss, TAB.ADMIN, ['Thời gian', 'Quản trị viên', 'Tài khoản', 'Thay đổi']);
   tab_(ss, TAB.ACCESS, ['Thời gian', 'Người xem', 'threadId', 'Tiêu đề', 'Tệp']);
-  tab_(ss, TAB.THREADS, THREAD_COLS.map(c => c[1]));
+  threadsSheet_(ss);
+  boxes_();                                   // the first time: makes the "Hộp thư" tab from the old watch list
   tab_(ss, TAB.EVENTS, EVENT_HEAD);
   tab_(ss, TAB.CURRENT, CURRENT_HEAD);
   tab_(ss, TAB.LOG, ['Thời gian', 'Việc', 'Hội thoại thay đổi', 'Tổng hội thoại', 'Giây', 'Ghi chú']);
@@ -135,6 +156,16 @@ function setup() {
   GmailApp.getAliases();  // makes Google ask for Gmail permission now, not at the first timer run
   log_('setup', '', '', 0, 'Tự đồng bộ mỗi ' + minutes + ' phút');
   return minutes;
+}
+
+/** A full copy of the spreadsheet (all tabs: statuses, notes, threads, people) - do this before updating the code. */
+function backupNow() {
+  const ss = SpreadsheetApp.getActive();
+  const name = ss.getName() + ' - sao lưu ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+  const copy = ss.copy(name);
+  log_('sao lưu', '', '', 0, copy.getUrl());
+  try { SpreadsheetApp.getUi().alert('Đã tạo bản sao:\n' + name + '\n' + copy.getUrl()); } catch (e) { /* run from the editor */ }
+  return copy.getUrl();
 }
 
 function installTimer_(minutes) {
@@ -168,8 +199,8 @@ function tab_(ss, name, head) {
 
 
 // ================================================================ settings / people
-/** Settings tab (kept in the script cache for 60 s: a change there is used within a minute). */
-function settings_() {
+/** Settings tab as {key: value} (kept in the script cache for 60 s: a change there is used within a minute). */
+function rawSettings_() {
   const cache = CacheService.getScriptCache();
   let raw = null;
   try { raw = JSON.parse(cache.get('settings:v1') || 'null'); } catch (e) { raw = null; }
@@ -182,9 +213,15 @@ function settings_() {
     try { cache.put('settings:v1', JSON.stringify(raw), 60); } catch (e) { /* not cached */ }
   }
   SETTINGS_DEFAULT.forEach(d => { if (!(d[0] in raw)) raw[d[0]] = d[1]; });
+  return raw;
+}
+
+/** Settings + the "Hộp thư" tab: watch = Settings -> watch together with every labelled address. */
+function settings_() {
+  const raw = rawSettings_();
   const num = (v, d, lo, hi) => { const n = Number(v); return isFinite(n) && n >= lo && n <= hi ? Math.round(n) : d; };
   return {
-    watch: parseWatch_(raw.watch),
+    watch: unique_(parseWatch_(raw.watch).map(normAddr_).concat(boxes_().map(b => b.addr))),
     ourDomains: parseWatch_(raw.ourDomains).map(d => d.replace(/^@/, '')).filter(d => d.indexOf('@') < 0),
     lookbackDays: num(raw.lookbackDays, 90, 1, 3650),
     syncMinutes: num(raw.syncMinutes, 10, 1, 30),
@@ -202,6 +239,66 @@ function parseWatch_(text) {
     if (ok && out.indexOf(item) < 0) out.push(item);
   });
   return out;
+}
+
+/** One watch entry: 'sc@x.com' or '@x.com' (a bare 'x.com' becomes '@x.com'); '' when it is not exactly one entry. */
+function normAddr_(v) {
+  const list = parseWatch_(v);
+  if (list.length !== 1) return '';
+  return list[0].indexOf('@') < 0 ? '@' + list[0] : list[0];
+}
+
+function unique_(list) {
+  return list.filter((v, i) => v && list.indexOf(v) === i);
+}
+
+function cleanLabel_(v) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001F\u007F<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+}
+
+/**
+ * "Hộp thư" tab -> [{label, addr}] (kept in the script cache for 60 s; the settings screen clears it at once).
+ * The first time (no tab yet) it is made from the old Settings -> watch list, so an update needs no setup.
+ */
+function boxes_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('boxes:v1');
+  if (hit) {
+    try { return JSON.parse(hit); } catch (e) { /* read again */ }
+  }
+  const ss = SpreadsheetApp.getActive();
+  const sh = ss.getSheetByName(TAB.BOXES) || seedBoxes_(ss);
+  const seen = Object.create(null);
+  const list = !sh || sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues()
+    .map(r => ({label: cleanLabel_(r[0]), addr: normAddr_(r[1])}))
+    .filter(b => b.label && b.addr && !seen[b.addr] && (seen[b.addr] = true))
+    .slice(0, MAX_BOXES);
+  try { cache.put('boxes:v1', JSON.stringify(list), 60); } catch (e) { /* read every time */ }
+  return list;
+}
+
+function boxesChanged_() {
+  CacheService.getScriptCache().remove('boxes:v1');
+  PropertiesService.getScriptProperties().setProperty('lastSave', String(Date.now()));  // every open page reloads
+}
+
+/** Creates the "Hộp thư" tab from Settings -> watch (sc@ -> SC, return@ -> CS, shiire@ -> Shiire). Settings stays. */
+function seedBoxes_(ss) {
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(20000)) return null;
+  try {
+    let sh = ss.getSheetByName(TAB.BOXES);
+    if (sh) return sh;
+    sh = tab_(ss, TAB.BOXES, BOX_HEAD);
+    const rows = parseWatch_(rawSettings_().watch).map(normAddr_).filter(Boolean).map(a => {
+      const local = a.charAt(0) === '@' ? a.slice(1) : a.split('@')[0];
+      return [safe_(SEED_LABELS[local] || cleanLabel_(local.charAt(0).toUpperCase() + local.slice(1))), safe_(a)];
+    });
+    if (rows.length) sh.getRange(2, 1, rows.length, 2).setValues(rows);
+    return sh;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 let OWNER_ = null;
@@ -388,8 +485,15 @@ function sync_(full) {
       if (page.length < PAGE) { done = true; break; }
       if (Date.now() - t0 >= SYNC_BUDGET_MS) break;
     }
+    // the watched addresses of every conversation (for the label filters): from the saved headers, so older rows
+    // get them too and a changed "Hộp thư" list is followed without reading Gmail again
+    let relabeled = 0;
+    store.order.forEach(id => {
+      const t = store.map[id], h = hitsOf_(t, watched);
+      if (JSON.stringify(h) !== JSON.stringify(t.hits || [])) { t.hits = h; relabeled++; }
+    });
     saveThreads_(ss, store, cfg.maxThreads);
-    if (changed) props.setProperty('lastSave', String(Date.now()));  // the page reloads its table
+    if (changed || relabeled) props.setProperty('lastSave', String(Date.now()));  // the page reloads its table
     if (done) {
       props.setProperty('lastSync', String(job.began));
       props.setProperty('lastWatch', job.watch);
@@ -407,6 +511,19 @@ function sync_(full) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Addresses of a conversation that match the watch list (the whole thread when its headers are saved). */
+function hitsOf_(t, watched) {
+  const out = [];
+  const add = a => { if (a && watched(a) && out.indexOf(a) < 0) out.push(a); };
+  if (t.meta) {
+    t.meta.forEach(x => [x.from].concat(x.to || [], x.cc || [], x.dt || []).forEach(add));
+  } else {   // very long thread without saved headers: keep what was found before + the last mail
+    (t.hits || []).forEach(add);
+    addrs_([t.lastFrom, t.lastTo, t.lastCc].join(' ')).forEach(add);
+  }
+  return out.slice(0, 50);
 }
 
 function cleanId_(v) {
@@ -469,12 +586,29 @@ function buildThread_(th, old, ours, watched, messages) {
 
 
 // ================================================================ Threads tab <-> objects
+/** The Threads tab, wide enough for every column (a column added by a newer version is added at the end). */
+function threadsSheet_(ss) {
+  const sh = tab_(ss, TAB.THREADS, THREAD_COLS.map(c => c[1]));
+  if (sh.getMaxColumns() < THREAD_KEYS.length) sh.insertColumnsAfter(sh.getMaxColumns(), THREAD_KEYS.length - sh.getMaxColumns());
+  if (sh.getRange(1, THREAD_KEYS.length).getValue() === '') sh.getRange(1, 1, 1, THREAD_KEYS.length).setValues([THREAD_COLS.map(c => c[1])]);
+  return sh;
+}
+
 /** light = without the big "meta" column (the list does not need it) - never saved back. */
 function loadThreads_(ss, light) {
   const sh = ss.getSheetByName(TAB.THREADS);
   const store = {map: Object.create(null), order: [], light: !!light};  // no prototype: "__proto__" finds nothing
   if (!sh || sh.getLastRow() < 2) return store;
-  sh.getRange(2, 1, sh.getLastRow() - 1, light ? THREAD_KEYS.indexOf('meta') : THREAD_KEYS.length).getValues().forEach(r => {
+  if (sh.getMaxColumns() < THREAD_KEYS.length) threadsSheet_(ss);
+  const n = sh.getLastRow() - 1, metaAt = THREAD_KEYS.indexOf('meta');
+  let rows;
+  if (light) {   // every column except meta: two reads
+    const after = sh.getRange(2, metaAt + 2, n, THREAD_KEYS.length - metaAt - 1).getValues();
+    rows = sh.getRange(2, 1, n, metaAt).getValues().map((r, i) => r.concat([''], after[i]));
+  } else {
+    rows = sh.getRange(2, 1, n, THREAD_KEYS.length).getValues();
+  }
+  rows.forEach(r => {
     const t = rowToThread_(r);
     if (t && !store.map[t.threadId]) { store.map[t.threadId] = t; store.order.push(t.threadId); }
   });
@@ -487,6 +621,7 @@ function threadRow_(ss, id) {
   if (!sh || sh.getLastRow() < 2) return null;
   const hit = sh.getRange(2, 1, sh.getLastRow() - 1, 1).createTextFinder(id).matchCase(true).matchEntireCell(true).findNext();
   if (!hit) return null;
+  if (sh.getMaxColumns() < THREAD_KEYS.length) threadsSheet_(ss);
   const t = rowToThread_(sh.getRange(hit.getRow(), 1, 1, THREAD_KEYS.length).getValues()[0]);
   return t && t.threadId === id ? t : null;
 }
@@ -503,6 +638,7 @@ function rowToThread_(r) {
   o.third = o.third === true || String(o.third).toUpperCase() === 'TRUE';
   o.newPeople = jsonList_(o.newPeople);
   o.ids = jsonList_(o.ids);
+  o.hits = jsonList_(o.hits).map(String);
   o.root = String(o.root || '');
   try { o.meta = o.meta ? JSON.parse(o.meta) : null; } catch (e) { o.meta = null; }  // null -> read again next time
   return o;
@@ -516,7 +652,7 @@ function threadToRow_(t) {
     if (k === 'firstAt' || k === 'lastAt' || k === 'syncedAt') return v ? new Date(v) : '';
     if (k === 'threadId') return "'" + v;   // always text (an id of only digits would become a number)
     if (k === 'meta') return meta;
-    if (k === 'newPeople' || k === 'ids') return JSON.stringify(v || []).slice(0, 45000);
+    if (k === 'newPeople' || k === 'ids' || k === 'hits') return JSON.stringify(v || []).slice(0, 45000);
     if (k === 'subject' || k === 'root' || k === 'lastFrom' || k === 'lastTo' || k === 'lastCc') return safe_(v);
     return v === undefined || v === null ? '' : v;
   });
@@ -524,7 +660,7 @@ function threadToRow_(t) {
 
 function saveThreads_(ss, store, max) {
   if (store.light) throw new Error('light store cannot be saved');
-  const sh = ss.getSheetByName(TAB.THREADS);
+  const sh = threadsSheet_(ss);
   const list = store.order.map(id => store.map[id]).sort((a, b) => b.lastAt - a.lastAt).slice(0, max);
   store.order = list.map(t => t.threadId);
   const oldRows = Math.max(0, sh.getLastRow() - 1);
@@ -568,6 +704,30 @@ function events_(ss) {
   return rows;
 }
 
+/**
+ * The Gmail thread id an Events row is pinned to, or null. A change made by the web page lists its thread id
+ * first: it belongs to THAT conversation only. (Before 3.3 it was matched through Message-IDs first, so a newer
+ * Gmail thread quoting the same mails could take over the status / note of an older one - which then looked reset.)
+ */
+function pinnedThread_(e, isThread) {
+  for (let i = 0; i < e[4].length; i++) if (isThread(e[4][i])) return e[4][i];
+  return isThread(e[3]) ? e[3] : null;
+}
+
+/** Thread ids of the Threads tab as a set (column A only; cached until a sync changes something). */
+function threadIdSet_(ss) {
+  const key = 'tids:' + (PropertiesService.getScriptProperties().getProperty('lastSave') || '0');
+  let list = cacheGetBig_(key);
+  if (!Array.isArray(list)) {
+    const sh = ss.getSheetByName(TAB.THREADS);
+    list = !sh || sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0])).filter(Boolean);
+    cachePutBig_(key, list, 3600);
+  }
+  const set = Object.create(null);
+  list.forEach(id => { set[id] = true; });
+  return set;
+}
+
 /** Events -> latest change per thread: {threadId: {status, note, status_at, at, by}} */
 function marks_(ss, store) {
   const out = Object.create(null);
@@ -576,11 +736,15 @@ function marks_(ss, store) {
     byId[tid] = tid;
     store.map[tid].ids.forEach(id => { if (!byId[id]) byId[id] = tid; });
   });
+  const isThread = id => !!store.map[id];
   events_(ss).forEach(e => {
     const status = storedStatus_(e[1]);
     if (!status) return;
-    let tid = byId[e[3]] || null;
-    for (let i = 0; i < e[4].length && !tid; i++) tid = byId[e[4][i]] || null;
+    let tid = pinnedThread_(e, isThread);
+    if (!tid) {   // e.g. a change from the desktop tool: only Message-IDs
+      tid = byId[e[3]] || null;
+      for (let i = 0; i < e[4].length && !tid; i++) tid = byId[e[4][i]] || null;
+    }
     if (!tid) return;
     if (out[tid] && out[tid].at > e[6]) return;  // the latest change wins
     out[tid] = {status: status, note: e[2], status_at: e[5] || e[6], at: e[6], by: e[0]};
@@ -594,24 +758,32 @@ function threadIds_(t) {
   return ids;
 }
 
+/** [[event, index]] of ONE thread - the same rule as marks_ (pinned to its thread id, else through Message-IDs). */
+function eventsOf_(ss, t) {
+  const ids = threadIds_(t), known = threadIdSet_(ss);
+  known[t.threadId] = true;
+  const isThread = id => known[id] === true;
+  return events_(ss).map((e, i) => [e, i]).filter(x => {
+    const e = x[0];
+    if (!storedStatus_(e[1])) return false;
+    const pinned = pinnedThread_(e, isThread);
+    return pinned ? pinned === t.threadId : !!ids[e[3]] || e[4].some(id => ids[id]);
+  });
+}
+
 /** The latest change of ONE thread. */
 function markFor_(ss, t) {
-  const ids = threadIds_(t);
   let best = null;
-  events_(ss).forEach(e => {
-    const status = storedStatus_(e[1]);
-    if (!status || !(ids[e[3]] || e[4].some(id => ids[id]))) return;
+  eventsOf_(ss, t).forEach(x => {
+    const e = x[0];
     if (best && best.at > e[6]) return;
-    best = {status: status, note: e[2], status_at: e[5] || e[6], at: e[6], by: e[0]};
+    best = {status: storedStatus_(e[1]), note: e[2], status_at: e[5] || e[6], at: e[6], by: e[0]};
   });
   return best || {};
 }
 
 function history_(ss, t) {
-  const ids = threadIds_(t);
-  return events_(ss)
-    .map((e, i) => [e, i])
-    .filter(x => storedStatus_(x[0][1]) && (ids[x[0][3]] || x[0][4].some(id => ids[id])))
+  return eventsOf_(ss, t)
     .sort((a, b) => (b[0][6] - a[0][6]) || (b[1] - a[1]))   // newest first; same second: the later saved first
     .map(x => ({at: x[0][6], by: x[0][0], status: x[0][1], note: x[0][2], pc: x[0][7]}));
 }
@@ -688,26 +860,43 @@ function apiBootstrap() {
   const pulse = pulse_(ss, props);
   const view = me.content ? 'full' : cfg.limitedView;
   const limited = !me.content && cfg.limitedView === 'status';
-  const key = 'boot:' + (limited ? 'masked' : 'all') + ':' + pulse;   // unchanged since the last load -> from the cache
+  const labels = labelsOf_(boxes_());
+  const sig = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(labels)));
+  // unchanged since the last load -> from the cache (APP_VERSION in the key: new code never reads an old shape)
+  const key = 'boot:' + APP_VERSION + ':' + (limited ? 'masked' : 'all') + ':' + pulse + ':' + sig;
   let threads = cacheGetBig_(key);
   if (!threads) {
-    threads = threadList_(ss, cfg, limited);
+    threads = threadList_(ss, cfg, limited, labels);
     cachePutBig_(key, threads, 600);
   }
   return {
     me: me, version: APP_VERSION, sheetUrl: me.owner ? ss.getUrl() : '',
-    view: view, statuses: Object.keys(STATUS),
+    view: view, statuses: Object.keys(STATUS), labels: labels.map(l => l.label),
     settings: {watch: me.content || cfg.limitedView !== 'status' ? cfg.watch : [], syncMinutes: cfg.syncMinutes},
     lastSync: Number(props.getProperty('lastSync') || 0), syncing: !!props.getProperty('syncJob'),
     pulse: pulse, threads: threads,
   };
 }
 
-function threadList_(ss, cfg, limited) {
+/** Labels in the order of the "Hộp thư" tab; one label may have several addresses. -> [{label, addrs}] */
+function labelsOf_(boxes) {
+  const out = [];
+  boxes.forEach(b => {
+    let l = out.filter(x => x.label.toLowerCase() === b.label.toLowerCase())[0];
+    if (!l) { l = {label: b.label, addrs: []}; out.push(l); }
+    l.addrs.push(b.addr);
+  });
+  return out;
+}
+
+function threadList_(ss, cfg, limited, labels) {
   const store = loadThreads_(ss, true);
   const marks = marks_(ss, store);
+  const tests = labels.map(l => matcher_(l.addrs));
   return store.order.map(id => {
     const t = store.map[id], m = marks[id] || {};
+    // rows synced before 3.3 have no "hits" until the next sync: the last mail's people meanwhile
+    const people = t.hits.length ? t.hits : addrs_([t.lastFrom, t.lastTo, t.lastCc].join(' '));
     const status = isStatus_(m.status) ? m.status : 'new';
     const reopened = (status === 'done' || status === 'wait') && !t.oursLast && t.lastAt / 1000 > (m.status_at || 0);
     const row = {
@@ -715,6 +904,7 @@ function threadList_(ss, cfg, limited) {
       lastFrom: t.lastFrom, lastTo: t.lastTo, lastCc: t.lastCc, oursLast: t.oursLast, att: t.att,
       third: t.third, newPeople: t.newPeople, status: status, reopened: reopened,
       note: m.note || '', by: m.by || '', statusAt: m.status_at || 0, changedAt: m.at || 0,
+      bx: tests.map((test, i) => people.some(test) ? i : -1).filter(i => i >= 0),   // label indexes
     };
     if (limited) {  // only status, notes, times and the partner's domain
       row.subject = '';
@@ -1095,6 +1285,79 @@ function adminLog_(admin, email, what) {
   const ss = SpreadsheetApp.getActive();
   const sh = ss.getSheetByName(TAB.ADMIN) || tab_(ss, TAB.ADMIN, ['Thời gian', 'Quản trị viên', 'Tài khoản', 'Thay đổi']);
   sh.getRange(sh.getLastRow() + 1, 1, 1, 4).setValues([[new Date(), admin, email, safe_(what)]]);
+}
+
+
+// ================================================================ watched mailboxes + labels (admins only)
+/** Settings screen: the labelled addresses + addresses only in Settings -> watch (watched, but without a label). */
+function apiBoxes() {
+  admin_();
+  return boxesView_();
+}
+
+function boxesView_() {
+  const list = boxes_();
+  const other = parseWatch_(rawSettings_().watch).map(normAddr_).filter(a => a && !list.some(b => b.addr === a));
+  return {boxes: list, other: unique_(other)};
+}
+
+/** Add or change one labelled address: {orig: '' for a new one / the address it had, label, addr}. */
+function apiSaveBox(b) {
+  const me = admin_();
+  if (!b || typeof b !== 'object' || Array.isArray(b)) throw err_('E_BAD_INPUT');
+  const label = cleanLabel_(b.label);
+  if (!label) throw err_('E_LABEL');
+  const addr = normAddr_(b.addr);
+  if (!addr || (addr.charAt(0) === '@' && FREE_MAIL.indexOf(addr.slice(1)) >= 0)) throw err_('E_ADDR');  // not all of gmail.com
+  const orig = b.orig ? normAddr_(b.orig) : '';
+  const ss = SpreadsheetApp.getActive();
+  if (!ss.getSheetByName(TAB.BOXES)) seedBoxes_(ss);
+  let before = null;
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ss.getSheetByName(TAB.BOXES);
+    const rows = sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+    const rowOf = a => { for (let i = 0; i < rows.length; i++) if (normAddr_(rows[i][1]) === a) return i + 2; return 0; };
+    const at = orig ? rowOf(orig) : 0, dup = rowOf(addr);
+    if (orig && !at) throw err_('E_NOT_FOUND');
+    if (dup && dup !== at) throw err_('E_DUP');
+    if (!at && rows.filter(r => String(r[1]).trim()).length >= MAX_BOXES) throw err_('E_BAD_INPUT');
+    if (at) before = {label: cleanLabel_(rows[at - 2][0]), addr: orig};
+    sh.getRange(at || Math.max(2, sh.getLastRow() + 1), 1, 1, 2).setValues([[safe_(label), safe_(addr)]]);
+  } finally {
+    lock.releaseLock();
+  }
+  boxesChanged_();
+  adminLog_(me.email, addr, before ? 'hộp thư: ' + before.label + ' <' + before.addr + '> → ' + label + ' <' + addr + '>'
+                                   : 'thêm hộp thư: ' + label + ' <' + addr + '>');
+  return boxesView_();
+}
+
+/**
+ * Remove a label. Its conversations, statuses and notes all stay - only the filter goes (and no NEW mail is fetched
+ * for the address unless it is also in Settings -> watch).
+ */
+function apiRemoveBox(addr) {
+  const me = admin_();
+  addr = normAddr_(addr);
+  if (!addr) throw err_('E_BAD_INPUT');
+  let label = '';
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(20000);
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName(TAB.BOXES);
+    const rows = !sh || sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+    let row = 0;
+    for (let i = 0; i < rows.length && !row; i++) if (normAddr_(rows[i][1]) === addr) { row = i + 2; label = cleanLabel_(rows[i][0]); }
+    if (!row) throw err_('E_NOT_FOUND');
+    sh.deleteRow(row);
+  } finally {
+    lock.releaseLock();
+  }
+  boxesChanged_();
+  adminLog_(me.email, addr, 'xóa hộp thư: ' + label + ' <' + addr + '>');
+  return boxesView_();
 }
 
 

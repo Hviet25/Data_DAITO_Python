@@ -852,12 +852,7 @@
     return latest;
   }
 
-  async function scrapeProductViaHiddenFrame(
-    code,
-    jan,
-    productUrl,
-    ignoreNorm,
-  ) {
+  function createHiddenFrame(url) {
     const frame = document.createElement("iframe");
     frame.setAttribute("aria-hidden", "true");
     frame.tabIndex = -1;
@@ -867,8 +862,18 @@
     frame.addEventListener("load", () => {
       frame.dataset.idatenLoadedAt = String(Date.now());
     });
-    frame.src = productUrl;
+    frame.src = url;
     document.documentElement.appendChild(frame);
+    return frame;
+  }
+
+  async function scrapeProductViaHiddenFrame(
+    code,
+    jan,
+    productUrl,
+    ignoreNorm,
+  ) {
+    const frame = createHiddenFrame(productUrl);
     try {
       const read = await stableReadInFrame(
         frame,
@@ -1255,6 +1260,322 @@
       verified: "",
       identityVerification: "mismatch",
     };
+  }
+
+  // --------------------------------------------------------------------
+  // 「Kiểm tra hết hàng」: bảng エリア別次回入荷予定 trên trang sản phẩm.
+  // --------------------------------------------------------------------
+  const RESTOCK_HEADING = "エリア別次回入荷予定";
+  // Product name already rendered but no restock table: wait this long before
+  // concluding the page has no table.
+  const RESTOCK_NO_TABLE_GRACE_MS = 2500;
+  // Frame fully loaded but neither name nor table: treat as "not found".
+  const RESTOCK_EMPTY_PAGE_MS = 5000;
+
+  function normalizeHeading(value) {
+    return String(value || "")
+      .normalize("NFKC")
+      .replace(/[\s　]+/g, "");
+  }
+
+  function findRestockTable(doc) {
+    const key = normalizeHeading(RESTOCK_HEADING);
+    const isHeading = (h) => normalizeHeading(h.textContent).startsWith(key);
+    const heading =
+      Array.from(doc.querySelectorAll("h4.h4Spec01")).find(isHeading) ||
+      Array.from(doc.querySelectorAll("h1,h2,h3,h4,h5,h6")).find(isHeading);
+    if (!heading) return null;
+    // Normally the table sits in the div right after the h4; look a little further
+    // in case a spacer element was added, but never past the next heading.
+    let el = heading.nextElementSibling;
+    for (let i = 0; el && i < 3; i += 1, el = el.nextElementSibling) {
+      if (/^H[1-6]$/.test(el.tagName)) break;
+      const table = el.tagName === "TABLE" ? el : el.querySelector("table");
+      if (table) return table;
+    }
+    return null;
+  }
+
+  // One entry per body row: No. (column 1), 物流エリア名称 (column 2),
+  // 次回入荷予定 (column 3; a cell can hold several values, one per div).
+  function readRestockRows(table) {
+    return Array.from(table.querySelectorAll("tbody > tr"))
+      .filter((tr) => tr.closest("table") === table)
+      .map((tr) =>
+        Array.from(tr.children).filter((c) => /^(?:TD|TH)$/.test(c.tagName)),
+      )
+      .filter((cells) => cells.some((c) => c.tagName === "TD"))
+      .map((cells) => {
+        const td3 = cells[2];
+        const divs = td3
+          ? Array.from(td3.querySelectorAll("div")).filter(
+              (d) => !d.querySelector("div"),
+            )
+          : [];
+        const values = (divs.length ? divs : td3 ? [td3] : [])
+          .map(elementText)
+          .filter(Boolean);
+        return {
+          no: elementText(cells[0]),
+          area: elementText(cells[1]),
+          values,
+        };
+      });
+  }
+
+  function snapshotRestock(doc, pageUrl) {
+    const table = findRestockTable(doc);
+    return {
+      name: getProductName(doc),
+      maker: getMakerName(doc),
+      url: pageUrl,
+      tableFound: Boolean(table),
+      rows: table ? readRestockRows(table) : [],
+    };
+  }
+
+  function restockResult(snap, extra = {}) {
+    return {
+      status: "product_page",
+      name: snap.name,
+      maker: snap.maker,
+      url: snap.url,
+      tableFound: snap.tableFound,
+      rows: snap.rows,
+      ...extra,
+    };
+  }
+
+  async function readRestockViaFrame(productUrl) {
+    const frame = createHiddenFrame(productUrl);
+    try {
+      const deadline = Date.now() + PRODUCT_LOAD_TIMEOUT_MS;
+      let previous = "";
+      let stableCount = 0;
+      let last = null;
+      let seenAt = 0;
+      while (Date.now() < deadline) {
+        const loadedAt = Number(frame.dataset.idatenLoadedAt || 0);
+        const current = currentFrameDocument(frame);
+        if (!current) {
+          if (loadedAt > 0 && Date.now() - loadedAt >= 900)
+            return {
+              status: "frame_unavailable",
+              message: "Chrome không cho đọc DOM của iframe IDATEN.",
+            };
+        } else {
+          if (getPageStatus(current.doc, current.url).status === "login_required")
+            return {
+              status: "login_required",
+              message:
+                "Request bị chuyển về trang đăng nhập. Hãy đăng nhập lại IDATEN.",
+              url: current.url,
+            };
+          const snap = snapshotRestock(current.doc, current.url);
+          if (snap.name || snap.tableFound) {
+            if (!seenAt) seenAt = Date.now();
+            last = snap;
+            const fp = JSON.stringify([snap.name, snap.tableFound, snap.rows]);
+            if (fp === previous) stableCount += 1;
+            else {
+              previous = fp;
+              stableCount = 1;
+            }
+            if (snap.tableFound && stableCount >= 2)
+              return restockResult(snap, { stable: true, source: "iframe" });
+            if (
+              !snap.tableFound &&
+              loadedAt > 0 &&
+              Date.now() - seenAt >= RESTOCK_NO_TABLE_GRACE_MS
+            )
+              return restockResult(snap, { stable: true, source: "iframe" });
+          } else if (loadedAt > 0 && Date.now() - loadedAt >= RESTOCK_EMPTY_PAGE_MS) {
+            return {
+              status: "not_found",
+              message: "Trang không có tên sản phẩm lẫn bảng 入荷予定 (mã không tồn tại?).",
+              url: current.url,
+            };
+          }
+        }
+        await delay(STABLE_INTERVAL_MS);
+      }
+      if (last) return restockResult(last, { stable: false, source: "iframe" });
+      return {
+        status: "timeout",
+        message: `Timeout: IDATEN không render trang trong ${PRODUCT_LOAD_TIMEOUT_MS / 1000} giây.`,
+        url: productUrl,
+      };
+    } finally {
+      frame.remove();
+    }
+  }
+
+  async function fetchRestockFallback(productUrl) {
+    const response = await fetchWithTimeout(
+      productUrl,
+      {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+        redirect: "follow",
+        headers: { Accept: "text/html,application/xhtml+xml" },
+      },
+      PRODUCT_LOAD_TIMEOUT_MS,
+    );
+    const finalUrl = response.url || productUrl;
+    if (/\/EOCCAK001_login\.html|\/login(?:[/?#]|$)/i.test(finalUrl))
+      return {
+        status: "login_required",
+        message: "Request bị chuyển về trang đăng nhập. Hãy đăng nhập lại IDATEN.",
+        url: finalUrl,
+      };
+    if (!response.ok)
+      return {
+        status: "fetch_error",
+        message: `IDATEN trả về HTTP ${response.status}.`,
+        url: finalUrl,
+      };
+    const doc = new DOMParser().parseFromString(
+      (await responseHtmlText(response)).text,
+      "text/html",
+    );
+    if (getPageStatus(doc, finalUrl).status === "login_required")
+      return {
+        status: "login_required",
+        message: "Request trả về trang đăng nhập thay vì sản phẩm.",
+        url: finalUrl,
+      };
+    const snap = snapshotRestock(doc, finalUrl);
+    if (!snap.name && !snap.tableFound)
+      return {
+        status: "not_found",
+        message: "Trang không có tên sản phẩm lẫn bảng 入荷予定 (mã không tồn tại?).",
+        url: finalUrl,
+      };
+    return restockResult(snap, { stable: false, source: "fetched_html" });
+  }
+
+  async function fetchRestockTable(code, productUrl) {
+    const url = String(productUrl || "");
+    if (
+      !/^https:\/\/www\.idaten\.ne\.jp\/portal\/pub\/prod\/EOCCXX005_2detail\.html\//i.test(
+        url,
+      )
+    )
+      throw new Error("URL sản phẩm không hợp lệ.");
+    let frameReason = "";
+    try {
+      const read = await readRestockViaFrame(url);
+      if (["product_page", "login_required", "not_found"].includes(read.status))
+        return { ...read, input: code };
+      frameReason = read.message || read.status;
+    } catch (error) {
+      frameReason = error?.message || String(error);
+    }
+    try {
+      const fallback = await fetchRestockFallback(url);
+      return { ...fallback, input: code, frameFallbackReason: frameReason };
+    } catch (error) {
+      const message = error?.message || String(error);
+      return {
+        status: /TIMEOUT/i.test(message) ? "timeout" : "fetch_error",
+        message: `LỖI: ${message}`,
+        input: code,
+        url,
+        frameFallbackReason: frameReason,
+      };
+    }
+  }
+
+  function startOfDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+  // Same day n months later/earlier; clamps 31 Jan + 1 month to 28/29 Feb.
+  function addMonthsClamped(date, months) {
+    const y = date.getFullYear();
+    const m = date.getMonth() + months;
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    return new Date(y, m, Math.min(date.getDate(), lastDay));
+  }
+  function formatYmd(date) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
+  }
+
+  // "2027年1月04日", "2027/01/04", "2027年1月上旬", "1月4日" → Date; anything else → null.
+  function parseRestockDate(text, today) {
+    const s = String(text || "")
+      .normalize("NFKC")
+      .replace(/\s+/g, "");
+    const partDay = { 上旬: 5, 中旬: 15, 下旬: 25 };
+    let y, mo, d;
+    let approx = "";
+    let m = s.match(/(\d{4})[年/.\-](\d{1,2})[月/.\-](\d{1,2})/);
+    if (m) {
+      [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    } else if ((m = s.match(/(\d{4})[年/.\-](\d{1,2})月?(上旬|中旬|下旬|末)/))) {
+      [y, mo] = [Number(m[1]), Number(m[2])];
+      approx = m[3];
+      d = approx === "末" ? new Date(y, mo, 0).getDate() : partDay[approx];
+    } else if ((m = s.match(/(\d{1,2})月(\d{1,2})日/))) {
+      [mo, d] = [Number(m[1]), Number(m[2])];
+      y = today.getFullYear();
+      // No year on the page: a date far in the past means next year.
+      if (new Date(y, mo - 1, d) < addMonthsClamped(today, -6)) y += 1;
+    } else return null;
+    const date = new Date(y, mo - 1, d);
+    if (
+      date.getFullYear() !== y ||
+      date.getMonth() !== mo - 1 ||
+      date.getDate() !== d
+    )
+      return null;
+    return { date, approx };
+  }
+
+  const RESTOCK_SOON_LABEL = "入荷予定(1ヶ月以内)";
+
+  // Rule (per area row), compared with today's real date:
+  //  1) 次回入荷予定 is not a date              → 欠品
+  //  2) date differs from today by MORE than 1 month → 欠品
+  //  3) date within 1 month of today           → 入荷予定(1ヶ月以内), separate file
+  // Several dates in one cell: the earliest one counts.
+  function classifyRestock(values, now = new Date()) {
+    const today = startOfDay(now);
+    const parsed = (values || [])
+      .map((v) => parseRestockDate(v, today))
+      .filter(Boolean)
+      .sort((a, b) => a.date - b.date);
+    if (!parsed.length)
+      return {
+        verdict: "欠品",
+        kind: "not_date",
+        reason: "Không phải ngày tháng",
+        date: "",
+        diffDays: null,
+      };
+    const { date, approx } = parsed[0];
+    const diffDays = Math.round((date - today) / 86400000);
+    const within =
+      date <= addMonthsClamped(today, 1) && date >= addMonthsClamped(today, -1);
+    const dayText =
+      diffDays >= 0 ? `còn ${diffDays} ngày` : `đã qua ${-diffDays} ngày`;
+    const approxText = approx ? `; ngày ước tính từ「${approx}」` : "";
+    return within
+      ? {
+          verdict: RESTOCK_SOON_LABEL,
+          kind: "within_month",
+          reason: `Trong vòng 1 tháng (${dayText})${approxText}`,
+          date: formatYmd(date),
+          diffDays,
+        }
+      : {
+          verdict: "欠品",
+          kind: "over_month",
+          reason: `Chênh lệch hơn 1 tháng (${dayText})${approxText}`,
+          date: formatYmd(date),
+          diffDays,
+        };
   }
 
   // --------------------------------------------------------------------
@@ -1684,33 +2005,70 @@
         textarea.grid-input{display:block;width:100%;height:170px;min-height:120px;border-radius:0 0 7px 7px;border-top:0;resize:vertical;white-space:pre;overflow:auto;font:12px/1.55 Consolas,monospace}
         .settings-row{display:grid;grid-template-columns:1fr 1fr;gap:9px;align-items:end}
         .setting-note{font-size:10px;line-height:1.4;color:#64748b;padding:4px 0 8px}
+        .tabs{display:flex;gap:4px;padding:8px 12px 0;background:#f1f5f9;border-bottom:1px solid #dbe3ec}
+        .tab{flex:1;border:1px solid transparent;border-bottom:0;background:transparent;padding:8px 10px;border-radius:8px 8px 0 0;cursor:pointer;font:600 12px Segoe UI,Arial,sans-serif;color:#475569}
+        .tab:hover{background:#e2e8f0}.tab.active{background:#fff;border-color:#dbe3ec;color:#123c63;margin-bottom:-1px}
+        textarea.single{height:150px;border-radius:7px;border-top:1px solid #cbd5e1}
+        .chips{display:flex;gap:6px;margin:4px 0 2px}
+        .chip{flex:1;text-align:center;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600}.chip b{display:block;font-size:16px}
+        .chip.out{background:#fff1f2;color:#9f1239}.chip.soon{background:#f0fdf4;color:#166534}.chip.err{background:#f1f5f9;color:#475569}
+        .tablewrap{max-height:240px;overflow:auto;border:1px solid #dce4ed;border-radius:8px;margin-top:9px}
+        table.result{width:100%;border-collapse:collapse;font-size:11px}
+        table.result th{position:sticky;top:0;background:#eaf1f8;color:#173b5c;text-align:left;padding:6px;font-weight:700;white-space:nowrap}
+        table.result td{padding:5px 6px;border-top:1px solid #eef2f6;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere}
+        td.v-out{color:#9f1239;font-weight:700}td.v-soon{color:#166534;font-weight:700}td.v-err{color:#64748b}
+        td.empty{padding:14px;text-align:center;color:#94a3b8}
       </style>
       <section class="panel">
         <header class="head" id="dragHead"><div class="brand"><b>IDATEN Extension</b></div><button id="minBtn" title="Thu gọn">−</button><button id="closeBtn" title="Đóng">×</button></header>
+        <nav class="tabs" id="tabBar">
+          <button class="tab active" data-tab="crawl">🖼️ Ảnh &amp; thông số</button>
+          <button class="tab" data-tab="stock">📦 Kiểm tra hết hàng</button>
+        </nav>
         <div class="body" id="panelBody">
-          <p class="context" id="contextLine"></p>
           <div class="status" id="statusLine">Sẵn sàng.</div>
-          <div class="settings-row">
-            <div>
-              <label for="filenameMode">Đặt tên ảnh theo</label>
-              <select id="filenameMode"><option value="jan">JAN</option><option value="code">発注番号</option></select>
+          <div id="tabCrawl">
+            <div class="settings-row">
+              <div>
+                <label for="filenameMode">Đặt tên ảnh theo</label>
+                <select id="filenameMode"><option value="jan">JAN</option><option value="code">発注番号</option></select>
+              </div>
             </div>
+            <label for="imageFolderInput">Thư mục lưu ảnh (trong Downloads)</label>
+            <input id="imageFolderInput" spellcheck="false" autocomplete="off">
+            <div class="setting-note" id="imageFolderNote"></div>
+            <label>Danh sách sản phẩm</label>
+            <div class="product-grid">
+              <div class="grid-col"><div class="grid-head">JAN</div><textarea class="grid-input" id="janListInput" rows="8" spellcheck="false" autocomplete="off" aria-label="Danh sách JAN; hỗ trợ Ctrl+A, Ctrl+C, Ctrl+V" placeholder="Mỗi dòng một JAN; có thể để trống"></textarea></div>
+              <div class="grid-col"><div class="grid-head">発注番号 *</div><textarea class="grid-input" id="codeListInput" rows="8" spellcheck="false" autocomplete="off" aria-label="Danh sách 発注番号; hỗ trợ Ctrl+A, Ctrl+C, Ctrl+V" placeholder="Mỗi dòng một 発注番号 (bắt buộc)"></textarea></div>
+            </div>
+            <button class="action" id="parseBatchBtn">Đọc danh sách</button>
+            <div class="status" id="batchInfo">Chưa có danh sách.</div>
+            <progress id="batchProgressBar" value="0" max="1" aria-label="Tiến trình"></progress>
+            <div class="smallrow"><button class="action primary" id="startBatchBtn" disabled>Chạy / tiếp tục</button><button class="action" id="stopBatchBtn" disabled>Dừng sau sản phẩm hiện tại</button></div>
+            <button class="action" id="exportBatchBtn" disabled>Xuất file kết quả</button>
+            <button class="action" id="readCurrentBtn">Đọc dữ liệu của tab IDATEN hiện tại</button>
           </div>
-          <label for="imageFolderInput">Thư mục lưu ảnh (trong Downloads)</label>
-          <input id="imageFolderInput" spellcheck="false" autocomplete="off">
-          <div class="setting-note" id="imageFolderNote"></div>
-          <label>Danh sách sản phẩm</label>
-          <div class="product-grid">
-            <div class="grid-col"><div class="grid-head">JAN</div><textarea class="grid-input" id="janListInput" rows="8" spellcheck="false" autocomplete="off" aria-label="Danh sách JAN; hỗ trợ Ctrl+A, Ctrl+C, Ctrl+V" placeholder="Mỗi dòng một JAN; có thể để trống"></textarea></div>
-            <div class="grid-col"><div class="grid-head">発注番号 *</div><textarea class="grid-input" id="codeListInput" rows="8" spellcheck="false" autocomplete="off" aria-label="Danh sách 発注番号; hỗ trợ Ctrl+A, Ctrl+C, Ctrl+V" placeholder="Mỗi dòng một 発注番号 (bắt buộc)"></textarea></div>
+          <div id="tabStock" class="hidden">
+            <label for="stockListInput">発注番号 hoặc JAN</label>
+            <textarea class="grid-input single" id="stockListInput" spellcheck="false" autocomplete="off" placeholder="Mỗi dòng một mã — 発注番号 hoặc JAN đều được"></textarea>
+            <div class="hint">Đọc bảng エリア別次回入荷予定, so 次回入荷予定 với hôm nay (<b id="stockToday"></b>):<br>• không có bảng / không phải ngày tháng / chênh lệch hơn 1 tháng → 欠品<br>• trong vòng 1 tháng → 入荷予定(1ヶ月以内), ghi ra file riêng</div>
+            <div class="status" id="stockInfo">Chưa có danh sách.</div>
+            <progress id="stockProgressBar" value="0" max="1" aria-label="Tiến trình kiểm tra hết hàng"></progress>
+            <div class="chips">
+              <div class="chip out">欠品<b id="cntOut">0</b></div>
+              <div class="chip soon">1ヶ月以内<b id="cntSoon">0</b></div>
+              <div class="chip err">Lỗi<b id="cntErr">0</b></div>
+            </div>
+            <div class="smallrow"><button class="action primary" id="startStockBtn">Chạy / tiếp tục</button><button class="action" id="stopStockBtn" disabled>Dừng sau mã hiện tại</button></div>
+            <div class="smallrow"><button class="action" id="exportStockBtn" disabled>Xuất file kết quả</button><button class="action" id="readStockCurrentBtn">Đọc bảng của tab hiện tại</button></div>
+            <div class="tablewrap"><table class="result">
+              <thead><tr><th>Mã / JAN</th><th>No.</th><th>物流エリア名称</th><th>次回入荷予定</th><th>判定</th></tr></thead>
+              <tbody id="stockTableBody"></tbody>
+            </table></div>
           </div>
-          <button class="action" id="parseBatchBtn">Đọc danh sách</button>
-          <div class="status" id="batchInfo">Chưa có danh sách.</div>
-          <progress id="batchProgressBar" value="0" max="1" aria-label="Tiến trình"></progress>
-          <div class="smallrow"><button class="action primary" id="startBatchBtn" disabled>Chạy / tiếp tục</button><button class="action" id="stopBatchBtn" disabled>Dừng sau sản phẩm hiện tại</button></div>
-          <button class="action" id="exportBatchBtn" disabled>Xuất file kết quả</button>
+          <div class="rule"></div>
           <button class="action" id="checkBtn">Kiểm tra phiên IDATEN</button>
-          <button class="action" id="readCurrentBtn">Đọc dữ liệu của tab IDATEN hiện tại</button>
           <pre class="output" id="outputBox">Chưa có kết quả.</pre>
         </div>
       </section>`;
@@ -1719,6 +2077,13 @@
     const $ = (id) => root.getElementById(id);
     // Keep Google Sheets' global shortcuts from hijacking native textarea editing.
     // Do not preventDefault: Ctrl+A/C/V/X should retain the browser's normal behaviour.
+    for (const eventName of ["keydown", "copy", "cut", "paste"]) {
+      $("stockListInput").addEventListener(
+        eventName,
+        (event) => event.stopPropagation(),
+        true,
+      );
+    }
     for (const input of [$("janListInput"), $("codeListInput")]) {
       if (!input) continue;
       input.addEventListener("input", () => {
@@ -2456,9 +2821,422 @@
       });
     }
 
+    // ------------------------------------------------------------------
+    // Tab 「Kiểm tra hết hàng」
+    // ------------------------------------------------------------------
+    const STOCK_STORAGE_KEY = "idatenStockJobV1";
+    const STOCK_EXPORT_FOLDER = "IDATEN_STOCK";
+    let stockJob = null;
+    let stockRunning = false;
+    let stockStopRequested = false;
+    const stockInvalid = (item) => item.status === "invalid";
+    const stockNeedsWork = (item) =>
+      item.status !== "done" && !stockInvalid(item);
+    // Lỗi = mã không đọc được (không mở được trang sản phẩm).
+    const stockItemError = (item) =>
+      item.status === "failed" ||
+      stockInvalid(item) ||
+      (item.status === "done" && !item.result?.rows?.length);
+
+    function formatDateTime(iso) {
+      const d = iso ? new Date(iso) : null;
+      if (!d || Number.isNaN(d.getTime())) return "";
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${formatYmd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function parseStockList(text) {
+      const items = [];
+      const seen = new Set();
+      let duplicateCount = 0;
+      for (const line of String(text || "").split(/\r?\n/)) {
+        const input = line.normalize("NFKC").replace(/[\s\u3000]+/g, "");
+        if (!input || headerKind(input)) continue; // blank line or a copied header
+        if (seen.has(input)) {
+          duplicateCount += 1;
+          continue;
+        }
+        seen.add(input);
+        items.push(
+          /^[A-Za-z0-9._\/\\-]{1,100}$/.test(input)
+            ? { input, status: "pending", result: null }
+            : {
+                input,
+                status: "invalid",
+                result: { error: "Mã có ký tự không được hỗ trợ." },
+              },
+        );
+      }
+      if (!items.length)
+        throw new Error("Hãy nhập ít nhất một 発注番号 hoặc JAN (mỗi dòng một mã).");
+      return { items, duplicateCount };
+    }
+
+    function stockCounts() {
+      const counts = { out: 0, soon: 0, err: 0 };
+      for (const item of stockJob?.items || []) {
+        if (stockItemError(item)) counts.err += 1;
+        if (item.status !== "done") continue;
+        for (const row of item.result?.rows || [])
+          if (row.kind === "within_month") counts.soon += 1;
+          else counts.out += 1;
+      }
+      return counts;
+    }
+
+    function stockCell(text, className = "") {
+      const td = document.createElement("td");
+      td.textContent = text ?? "";
+      if (className) td.className = className;
+      return td;
+    }
+
+    function renderStock(extra = "") {
+      $("stockToday").textContent = formatYmd(new Date());
+      const items = stockJob?.items || [];
+      const total = items.length;
+      const finished = items.filter((x) =>
+        ["done", "failed", "invalid"].includes(x.status),
+      ).length;
+      const progress = $("stockProgressBar");
+      progress.max = Math.max(1, total);
+      progress.value = finished;
+      const counts = stockCounts();
+      $("cntOut").textContent = counts.out;
+      $("cntSoon").textContent = counts.soon;
+      $("cntErr").textContent = counts.err;
+      $("stockInfo").textContent = total
+        ? `${stockRunning ? "ĐANG CHẠY · " : ""}${total} mã | đã kiểm tra ${finished} | còn ${total - finished}${extra ? " · " + extra : ""}`
+        : extra || "Chưa có danh sách.";
+      $("startStockBtn").disabled = stockRunning;
+      $("stopStockBtn").disabled = !stockRunning;
+      $("exportStockBtn").disabled =
+        stockRunning || !items.some((x) => x.result);
+
+      const body = $("stockTableBody");
+      const rows = [];
+      for (const item of items) {
+        if (item.status === "done" && item.result?.rows?.length) {
+          for (const row of item.result.rows) {
+            const tr = document.createElement("tr");
+            tr.append(
+              stockCell(item.input),
+              stockCell(row.no),
+              stockCell(row.area),
+              stockCell(row.values.join("\n") || "—"),
+              stockCell(
+                row.verdict,
+                row.kind === "within_month" ? "v-soon" : "v-out",
+              ),
+            );
+            tr.title = row.reason || "";
+            rows.push(tr);
+          }
+        } else if (stockItemError(item)) {
+          const tr = document.createElement("tr");
+          const msg = stockCell(item.result?.error || "Lỗi", "v-err");
+          msg.colSpan = 4;
+          tr.append(stockCell(item.input), msg);
+          rows.push(tr);
+        }
+      }
+      if (!rows.length) {
+        const tr = document.createElement("tr");
+        const td = stockCell("Chưa có kết quả.", "empty");
+        td.colSpan = 5;
+        tr.append(td);
+        rows.push(tr);
+      }
+      body.replaceChildren(...rows);
+    }
+
+    async function saveStockJob() {
+      if (!stockJob) return;
+      stockJob.updatedAt = new Date().toISOString();
+      try {
+        await chrome.storage.local.set({ [STOCK_STORAGE_KEY]: stockJob });
+      } catch (error) {
+        status(`Không lưu được trạng thái kiểm tra: ${error.message}`, "error");
+      }
+      renderStock();
+    }
+
+    function buildStockResult(product) {
+      let rows = (product.rows || []).map((row) => ({
+        ...row,
+        ...classifyRestock(row.values),
+      }));
+      // Product page found but no restock table (or an empty one) → 欠品.
+      if (!rows.length)
+        rows = [
+          {
+            no: "",
+            area: "",
+            values: [],
+            verdict: "欠品",
+            kind: "no_table",
+            reason: product.tableFound
+              ? "Bảng エリア別次回入荷予定 không có dữ liệu"
+              : "Không tìm thấy bảng エリア別次回入荷予定",
+            date: "",
+            diffDays: null,
+          },
+        ];
+      return {
+        name: product.name || "",
+        maker: product.maker || "",
+        url: product.url || "",
+        tableFound: Boolean(product.tableFound),
+        rows,
+        error: "",
+      };
+    }
+
+    async function runStock() {
+      if (stockRunning) return;
+      const text = $("stockListInput").value;
+      // A changed list starts a new job; the same list resumes the saved one.
+      if (!stockJob || stockJob.sourceText !== text) {
+        const parsed = parseStockList(text);
+        stockJob = {
+          version: 1,
+          createdAt: new Date().toISOString(),
+          sourceText: text,
+          items: parsed.items,
+        };
+        if (parsed.duplicateCount)
+          status(`Đã bỏ ${parsed.duplicateCount} mã trùng.`);
+      }
+      if (!stockJob.items.some(stockNeedsWork)) {
+        renderStock();
+        status(
+          "Đã kiểm tra xong toàn bộ danh sách. Bấm Xuất file kết quả, hoặc sửa danh sách để kiểm tra lại.",
+          "good",
+        );
+        return;
+      }
+      stockRunning = true;
+      stockStopRequested = false;
+      let consecutiveErrors = 0;
+      let stopReason = "";
+      await saveStockJob();
+      try {
+        const total = stockJob.items.length;
+        for (let i = 0; i < total; i += 1) {
+          if (stockStopRequested) break;
+          const item = stockJob.items[i];
+          if (!stockNeedsWork(item)) continue;
+          item.status = "running";
+          status(`Đang kiểm tra ${i + 1}/${total}: ${item.input}`);
+          renderStock();
+          let res;
+          try {
+            res = await chrome.runtime.sendMessage({
+              type: "FETCH_RESTOCK_INFO",
+              code: item.input,
+            });
+          } catch (error) {
+            res = { ok: false, error: error?.message || String(error) };
+          }
+          item.checkedAt = new Date().toISOString();
+          if (res?.ok && res.product) {
+            item.status = "done";
+            item.result = buildStockResult(res.product);
+            consecutiveErrors = 0;
+          } else if (res?.loginRequired) {
+            // Not this product's fault: keep it pending so "tiếp tục" retries it.
+            item.status = "pending";
+            stopReason =
+              "Session IDATEN đã hết hạn. Hãy đăng nhập lại rồi bấm Chạy / tiếp tục.";
+            stockStopRequested = true;
+          } else {
+            item.status = "failed";
+            item.result = {
+              url: res?.url || "",
+              error: res?.error || res?.product?.message || "Không đọc được trang.",
+            };
+            consecutiveErrors += 1;
+            if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+              stopReason = `Đã tự dừng do ${MAX_CONSECUTIVE_ERRORS} lỗi liên tiếp. Kiểm tra mạng/session rồi bấm tiếp tục.`;
+              stockStopRequested = true;
+            }
+          }
+          await saveStockJob();
+          showOutput({ input: item.input, status: item.status, result: item.result });
+          await delay(BATCH_DELAY_MS);
+        }
+      } finally {
+        stockRunning = false;
+        await saveStockJob();
+        const left = stockJob.items.filter(stockNeedsWork).length;
+        if (stopReason) status(stopReason, "error");
+        else if (stockStopRequested)
+          status(`Đã dừng. Còn ${left} mã, bấm Chạy / tiếp tục để chạy tiếp.`);
+        else if (left)
+          status(`Đã chạy qua danh sách; còn ${left} mã lỗi, bấm Chạy / tiếp tục để thử lại.`);
+        else status("Đã kiểm tra xong. Bấm Xuất file kết quả.", "good");
+      }
+    }
+
+    function buildXlsHtml(headers, rows) {
+      const esc = (value) =>
+        String(value ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/\r?\n/g, '<br style="mso-data-placement:same-cell;" />');
+      const head = headers.map((h) => `<th>${esc(h)}</th>`).join("");
+      const body = rows
+        .map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`)
+        .join("");
+      return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+      <style>td{mso-number-format:'\\@';vertical-align:top;}th{background-color:#f2f2f2;font-weight:bold;}</style></head>
+      <body><table border="1"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`;
+    }
+
+    async function exportStock() {
+      if (!stockJob?.items?.some((x) => x.result)) {
+        status("Chưa có kết quả để xuất.", "error");
+        return;
+      }
+      const headers = [
+        "入力値(発注番号/JAN)",
+        "商品名",
+        "No.",
+        "物流エリア名称",
+        "次回入荷予定",
+        "判定",
+        "理由",
+        "確認日時",
+        "URL",
+      ];
+      const outRows = [];
+      const soonRows = [];
+      const errorRows = [];
+      for (const item of stockJob.items) {
+        const r = item.result;
+        if (!r) continue;
+        const checked = formatDateTime(item.checkedAt);
+        if (item.status === "done" && r.rows?.length) {
+          for (const row of r.rows) {
+            const line = [
+              item.input,
+              r.name,
+              row.no,
+              row.area,
+              row.values.join("\n"),
+              row.verdict,
+              row.reason,
+              checked,
+              r.url,
+            ];
+            (row.kind === "within_month" ? soonRows : outRows).push(line);
+          }
+        } else {
+          errorRows.push([
+            item.input,
+            r.name || "",
+            "",
+            "",
+            "",
+            "エラー",
+            r.error || "Không đọc được",
+            checked,
+            r.url || "",
+          ]);
+        }
+      }
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const files = [
+        [`欠品_${stamp}.xls`, outRows],
+        [`入荷予定_1ヶ月以内_${stamp}.xls`, soonRows],
+        [`エラー_${stamp}.xls`, errorRows],
+      ].filter(([, rows]) => rows.length);
+      const saved = [];
+      for (const [filename, rows] of files) {
+        const response = await chrome.runtime.sendMessage({
+          type: "DOWNLOAD_BATCH_EXPORT",
+          filename,
+          folder: STOCK_EXPORT_FOLDER,
+          text: buildXlsHtml(headers, rows),
+          mime: "application/vnd.ms-excel;charset=utf-8",
+        });
+        if (!response?.ok)
+          throw new Error(response?.error || `Không xuất được ${filename}.`);
+        saved.push(`${response.filename} (${rows.length} dòng)`);
+      }
+      const unchecked = stockJob.items.filter((x) => !x.result).length;
+      status(
+        `Đã lưu ${saved.length} file vào Downloads/${STOCK_EXPORT_FOLDER}.${unchecked ? ` Còn ${unchecked} mã chưa kiểm tra nên chưa có trong file.` : ""}`,
+        "good",
+      );
+      showOutput({ ok: true, files: saved });
+    }
+
+    function showTab(name) {
+      for (const button of root.querySelectorAll(".tab"))
+        button.classList.toggle("active", button.dataset.tab === name);
+      $("tabCrawl").classList.toggle("hidden", name !== "crawl");
+      $("tabStock").classList.toggle("hidden", name !== "stock");
+      if (name === "stock") renderStock();
+    }
+    const activeTab = () =>
+      $("tabStock").classList.contains("hidden") ? "crawl" : "stock";
+    for (const button of root.querySelectorAll(".tab")) {
+      button.addEventListener("click", () => {
+        showTab(button.dataset.tab);
+        chrome.storage.local
+          .set({ idatenPanelTab: button.dataset.tab })
+          .catch(() => {});
+      });
+    }
+
+    $("startStockBtn").addEventListener("click", () => {
+      runStock().catch((error) => {
+        stockRunning = false;
+        renderStock();
+        status(error.message || String(error), "error");
+      });
+    });
+    $("stopStockBtn").addEventListener("click", () => {
+      if (!stockRunning) return;
+      stockStopRequested = true;
+      $("stopStockBtn").disabled = true;
+      status("Đã nhận yêu cầu dừng; sẽ dừng sau mã đang kiểm tra.");
+    });
+    $("exportStockBtn").addEventListener("click", () =>
+      exportStock().catch((error) =>
+        status(error.message || String(error), "error"),
+      ),
+    );
+    $("readStockCurrentBtn").addEventListener("click", () => {
+      const snap = snapshotRestock(document, location.href);
+      if (!snap.tableFound && !snap.name) {
+        status(
+          "Tab hiện tại không phải trang sản phẩm IDATEN (không có tên sản phẩm lẫn bảng エリア別次回入荷予定).",
+          "error",
+        );
+        showOutput(snap);
+        return;
+      }
+      const result = buildStockResult({ ...snap, status: "product_page" });
+      showOutput(result);
+      status(
+        snap.tableFound
+          ? `Đã đọc ${result.rows.length} dòng: ${result.rows.map((r) => `${r.area}→${r.verdict}`).join(", ")}`
+          : "Không có bảng エリア別次回入荷予定 → 欠品",
+        "good",
+      );
+    });
+
     $("closeBtn").addEventListener("click", () => host.remove());
     $("minBtn").addEventListener("click", () => {
       const hidden = $("panelBody").classList.toggle("hidden");
+      $("tabBar").classList.toggle("hidden", hidden);
       $("minBtn").textContent = hidden ? "+" : "−";
     });
     let drag = null;
@@ -2571,10 +3349,26 @@
     );
 
     $("checkBtn").addEventListener("click", async () => {
-      let candidate = batchJob?.items?.find(
-        (item) => item.code && !batchPermanentInvalid(item),
-      );
-      if (!candidate) {
+      let candidate = null;
+      if (activeTab() === "stock") {
+        const first =
+          stockJob?.items?.find((item) => !stockInvalid(item)) ||
+          (() => {
+            try {
+              return parseStockList($("stockListInput").value).items.find(
+                (item) => !stockInvalid(item),
+              );
+            } catch (_) {
+              return null;
+            }
+          })();
+        if (first) candidate = { code: first.input, jan: "" };
+      } else {
+        candidate = batchJob?.items?.find(
+          (item) => item.code && !batchPermanentInvalid(item),
+        );
+      }
+      if (!candidate && activeTab() === "crawl") {
         try {
           const parsed = parseBatchColumns(
             $("janListInput").value,
@@ -2628,6 +3422,21 @@
         result.status === "product_page" ? "good" : "error",
       );
     });
+
+    renderStock();
+    chrome.storage.local
+      .get([STOCK_STORAGE_KEY, "idatenPanelTab"])
+      .then(async (saved) => {
+        if (saved?.idatenPanelTab === "stock") showTab("stock");
+        stockJob = saved?.[STOCK_STORAGE_KEY] || null;
+        if (stockJob?.items?.length) {
+          $("stockListInput").value = stockJob.sourceText || "";
+          for (const item of stockJob.items)
+            if (item.status === "running") item.status = "pending";
+          await saveStockJob();
+        }
+      })
+      .catch(() => {});
 
     chrome.storage.local
       .get([BATCH_STORAGE_KEY])
@@ -2701,6 +3510,18 @@
           sendResponse({
             status: "fetch_error",
             message: error.message,
+            url: message.productUrl || "",
+          }),
+        );
+      return true;
+    }
+    if (message.type === "FETCH_RESTOCK_TABLE") {
+      fetchRestockTable(String(message.code || ""), message.productUrl)
+        .then(sendResponse)
+        .catch((error) =>
+          sendResponse({
+            status: "fetch_error",
+            message: error?.message || String(error),
             url: message.productUrl || "",
           }),
         );

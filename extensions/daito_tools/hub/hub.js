@@ -28,7 +28,7 @@ const TOOLS = [
     tint: "#0a84ff",
     emoji: "ℹ️",
     name: "IDATEN Helper",
-    desc: "LẤY THÔNG TIN & HÌNH ẢNH IDATEN",
+    desc: "LẤY THÔNG TIN, HÌNH ẢNH & KIỂM TRA HẾT HÀNG IDATEN",
     action: toggleIdatenPanel,
     matches: [
       /^https:\/\/([a-z0-9-]+\.)*idaten\.ne\.jp\//,
