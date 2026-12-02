@@ -169,12 +169,17 @@
     return null;
   }
 
+  // Paragraph spacing of every mail line: line spacing single (1.0), before 0pt, after 5pt.
+  // Inline style -> kept in the saved HTML, not only in the editor view.
+  const MAIL_PARAGRAPH_STYLE = "line-height: 1.0; margin-top: 0pt; margin-bottom: 5pt;";
+
   // one <p> per line, text only (no HTML from outside); TinyMCE reads its body when the form is saved
   function writeMail(body) {
     const doc = body.ownerDocument;
     body.replaceChildren(
       ...MAIL_LINES.map((line) => {
         const p = doc.createElement("p");
+        p.style.cssText = MAIL_PARAGRAPH_STYLE;
         if (line) p.textContent = line;
         else p.appendChild(doc.createElement("br"));
         return p;
