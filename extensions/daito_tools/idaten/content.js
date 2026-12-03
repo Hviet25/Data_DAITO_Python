@@ -1564,12 +1564,12 @@
     return { date, approx };
   }
 
-  const RESTOCK_FAR_LABEL = "入荷予定(1ヶ月超)";
+  const RESTOCK_SOON_LABEL = "入荷予定(1ヶ月以内)";
 
   // Rule, compared with today's real date:
   //  - 次回入荷予定 is not a date (or no table) → 欠品
-  //  - date within 1 month of today            → 欠品
-  //  - date MORE than 1 month from today       → 入荷予定(1ヶ月超), separate file
+  //  - date MORE than 1 month from today       → 欠品
+  //  - date within 1 month of today            → 入荷予定(1ヶ月以内), separate file
   // Several dates in one cell: the earliest one counts.
   function classifyRestock(values, now = new Date()) {
     const today = startOfDay(now);
@@ -1594,14 +1594,14 @@
     const approxText = approx ? `; ngày ước tính từ「${approx}」` : "";
     return within
       ? {
-          verdict: "欠品",
+          verdict: RESTOCK_SOON_LABEL,
           kind: "within_month",
           reason: `Trong vòng 1 tháng (${dayText})${approxText}`,
           date: formatYmd(date),
           diffDays,
         }
       : {
-          verdict: RESTOCK_FAR_LABEL,
+          verdict: "欠品",
           kind: "over_month",
           reason: `Chênh lệch hơn 1 tháng (${dayText})${approxText}`,
           date: formatYmd(date),
@@ -2042,12 +2042,12 @@
         textarea.single{height:150px;border-radius:7px;border-top:1px solid #cbd5e1}
         .chips{display:flex;gap:6px;margin:4px 0 2px}
         .chip{flex:1;text-align:center;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:600}.chip b{display:block;font-size:16px}
-        .chip.out{background:#fff1f2;color:#9f1239}.chip.far{background:#fffbeb;color:#92400e}.chip.err{background:#f1f5f9;color:#475569}
+        .chip.out{background:#fff1f2;color:#9f1239}.chip.soon{background:#fffbeb;color:#92400e}.chip.err{background:#f1f5f9;color:#475569}
         .tablewrap{max-height:240px;overflow:auto;border:1px solid #dce4ed;border-radius:8px;margin-top:9px}
         table.result{width:100%;border-collapse:collapse;font-size:11px}
         table.result th{position:sticky;top:0;background:#eaf1f8;color:#173b5c;text-align:left;padding:6px;font-weight:700;white-space:nowrap}
         table.result td{padding:5px 6px;border-top:1px solid #eef2f6;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere}
-        td.v-out{color:#9f1239;font-weight:700}td.v-far{color:#92400e;font-weight:700}td.v-err{color:#64748b}
+        td.v-out{color:#9f1239;font-weight:700}td.v-soon{color:#92400e;font-weight:700}td.v-err{color:#64748b}
         td.empty{padding:14px;text-align:center;color:#94a3b8}
         button.danger{color:#9f1239;border-color:#fecdd3;background:#fff1f2}button.danger:hover{background:#ffe4e6}
       </style>
@@ -2084,7 +2084,7 @@
           <div id="tabStock" class="hidden">
             <label for="stockListInput">発注番号 hoặc JAN</label>
             <textarea class="grid-input single" id="stockListInput" spellcheck="false" autocomplete="off" placeholder="Mỗi dòng một mã — 発注番号 hoặc JAN đều được"></textarea>
-            <div class="hint">Đọc bảng エリア別次回入荷予定, so 次回入荷予定 với hôm nay (<b id="stockToday"></b>):<br>• không có bảng / không phải ngày tháng / trong vòng 1 tháng → 欠品<br>• chênh lệch hơn 1 tháng → 入荷予定(1ヶ月超), ghi ra file riêng<br>Mỗi mã 1 dòng; bảng nhiều dòng được gom vào cùng ô.</div>
+            <div class="hint">Đọc bảng エリア別次回入荷予定, so 次回入荷予定 với hôm nay (<b id="stockToday"></b>):<br>• không có bảng / không phải ngày tháng / chênh lệch hơn 1 tháng → 欠品<br>• chênh lệch trong vòng 1 tháng → 入荷予定(1ヶ月以内), ghi ra file riêng<br>Mỗi mã 1 dòng; bảng nhiều dòng được gom vào cùng ô.</div>
             <div class="settings-row">
               <div>
                 <label for="stockConcurrency">Số luồng song song (1–10)</label>
@@ -2096,7 +2096,7 @@
             <progress id="stockProgressBar" value="0" max="1" aria-label="Tiến trình kiểm tra hết hàng"></progress>
             <div class="chips">
               <div class="chip out">欠品<b id="cntOut">0</b></div>
-              <div class="chip far">1ヶ月超<b id="cntFar">0</b></div>
+              <div class="chip soon">1ヶ月以内<b id="cntSoon">0</b></div>
               <div class="chip err">Lỗi<b id="cntErr">0</b></div>
             </div>
             <div class="smallrow"><button class="action primary" id="startStockBtn">Chạy / tiếp tục</button><button class="action" id="stopStockBtn" disabled>Dừng sau mã hiện tại</button></div>
@@ -2928,11 +2928,11 @@
     }
 
     function stockCounts() {
-      const counts = { out: 0, far: 0, err: 0 };
+      const counts = { out: 0, soon: 0, err: 0 };
       for (const item of stockJob?.items || []) {
         if (stockItemError(item)) counts.err += 1;
         else if (item.status !== "done") continue;
-        else if (item.result?.kind === "over_month") counts.far += 1;
+        else if (item.result?.kind === "within_month") counts.soon += 1;
         else counts.out += 1;
       }
       return counts;
@@ -2957,7 +2957,7 @@
       progress.value = finished;
       const counts = stockCounts();
       $("cntOut").textContent = counts.out;
-      $("cntFar").textContent = counts.far;
+      $("cntSoon").textContent = counts.soon;
       $("cntErr").textContent = counts.err;
       let speed = "";
       if (stockRunning && stockRunStats.done > 0) {
@@ -2998,7 +2998,7 @@
             stockCell(cols.no),
             stockCell(cols.area),
             stockCell(cols.values || "—"),
-            stockCell(r.verdict, r.kind === "over_month" ? "v-far" : "v-out"),
+            stockCell(r.verdict, r.kind === "within_month" ? "v-soon" : "v-out"),
           );
           tr.title = r.reason || "";
           rows.push(tr);
@@ -3059,7 +3059,7 @@
         values: Array.isArray(row.values) ? row.values : [],
       }));
       // One verdict per product. The area whose date is closest to today
-      // decides (so one area restocking within a month → 欠品).
+      // decides (so one area restocking within a month → 1ヶ月以内 file).
       let verdict;
       if (!rows.length) {
         verdict = {
@@ -3255,7 +3255,7 @@
         "URL",
       ];
       const outRows = [];
-      const farRows = [];
+      const soonRows = [];
       const errorRows = [];
       for (const item of stockJob.items) {
         const r = item.result;
@@ -3275,7 +3275,7 @@
             checked,
             r.url,
           ];
-          (r.kind === "over_month" ? farRows : outRows).push(line);
+          (r.kind === "within_month" ? soonRows : outRows).push(line);
         } else {
           errorRows.push([
             item.input,
@@ -3295,7 +3295,7 @@
       const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
       const files = [
         [`欠品_${stamp}.xls`, outRows],
-        [`入荷予定_1ヶ月超_${stamp}.xls`, farRows],
+        [`入荷予定_1ヶ月以内_${stamp}.xls`, soonRows],
         [`エラー_${stamp}.xls`, errorRows],
       ].filter(([, rows]) => rows.length);
       const saved = [];
@@ -3613,8 +3613,9 @@
           $("stockListInput").value = stockJob.sourceText || "";
           for (const item of stockJob.items) {
             if (item.status === "running") item.status = "pending";
-            // Saved by an older version (verdict per table row): re-judge per product.
-            if (item.status === "done" && item.result && !item.result.kind)
+            // Re-judge saved results with the current rules (older versions used
+            // other rules / one verdict per table row). The table data is kept.
+            if (item.status === "done" && item.result)
               item.result = buildStockResult(item.result);
           }
           await saveStockJob();

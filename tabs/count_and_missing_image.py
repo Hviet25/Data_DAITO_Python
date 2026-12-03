@@ -13,7 +13,7 @@ class CountMissingImageTab(ctk.CTkFrame):
         super().__init__(master, fg_color="transparent", **kwargs)
 
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(2, weight=1)
 
         self.config_card = ctk.CTkFrame(self, corner_radius=12)
         self.config_card.grid(row=0, column=0, padx=20, pady=(20, 10), sticky="ew")
@@ -21,27 +21,31 @@ class CountMissingImageTab(ctk.CTkFrame):
 
         ctk.CTkLabel(
             self.config_card,
-            text="File Excel danh sách:",
-            font=ctk.CTkFont(weight="bold")
-        ).grid(row=0, column=0, padx=15, pady=(15, 8), sticky="w")
+            text="Danh sách mã:\n(paste, mỗi dòng 1 mã)",
+            font=ctk.CTkFont(weight="bold"),
+            justify="left"
+        ).grid(row=0, column=0, padx=15, pady=(15, 8), sticky="nw")
 
-        self.entry_excel = ctk.CTkEntry(
+        self.txt_codes = ctk.CTkTextbox(
             self.config_card,
-            placeholder_text="Chọn file Excel chứa danh sách mã...",
-            height=36,
-            corner_radius=8
+            height=130,
+            corner_radius=8,
+            border_width=1,
+            border_color="gray30"
         )
-        self.entry_excel.grid(row=0, column=1, padx=(0, 10), pady=(15, 8), sticky="ew")
+        self.txt_codes.grid(row=0, column=1, padx=(0, 10), pady=(15, 8), sticky="ew")
 
-        self.btn_excel = ctk.CTkButton(
+        self.btn_clear_codes = ctk.CTkButton(
             self.config_card,
-            text="Duyệt...",
+            text="Xóa",
             width=90,
             height=36,
             corner_radius=8,
-            command=self.browse_excel
+            fg_color="gray40",
+            hover_color="gray30",
+            command=self.clear_codes
         )
-        self.btn_excel.grid(row=0, column=2, padx=(0, 15), pady=(15, 8))
+        self.btn_clear_codes.grid(row=0, column=2, padx=(0, 15), pady=(15, 8), sticky="n")
 
         ctk.CTkLabel(
             self.config_card,
@@ -168,18 +172,9 @@ class CountMissingImageTab(ctk.CTkFrame):
         self.lbl_total_images.configure(text="0")
         self.lbl_total_extra.configure(text="0")
 
-    def browse_excel(self):
-        file_path = filedialog.askopenfilename(
-            filetypes=[
-                ("Excel Files", "*.xlsx *.xls"),
-                ("All Files", "*.*")
-            ]
-        )
-
-        if file_path:
-            self.entry_excel.delete(0, "end")
-            self.entry_excel.insert(0, file_path)
-            self.reset_display()
+    def clear_codes(self):
+        self.txt_codes.delete("1.0", "end")
+        self.reset_display()
 
     def browse_folder(self):
         folder_path = filedialog.askdirectory()
@@ -197,9 +192,6 @@ class CountMissingImageTab(ctk.CTkFrame):
         if value is None:
             return ""
 
-        if pd.isna(value):
-            return ""
-
         value = str(value).strip()
 
         if value.endswith(".0"):
@@ -207,14 +199,31 @@ class CountMissingImageTab(ctk.CTkFrame):
 
         return re.sub(r'[\\/*?:"<>|-]', "", value)
 
+    def parse_pasted_codes(self, text):
+        # Paste từ Excel: mỗi dòng 1 mã, nhiều cột cách nhau bằng Tab.
+        # Cũng chấp nhận dấu phẩy / chấm phẩy làm dấu phân cách.
+        codes = []
+        seen = set()
+
+        for raw in re.split(r"[\r\n\t,;]+", text):
+            code = self.normalize_code(raw)
+
+            if not code or code in seen:
+                continue
+
+            seen.add(code)
+            codes.append(code)
+
+        return codes
+
     def start_check_thread(self):
-        excel_path = self.entry_excel.get().strip()
+        codes = self.parse_pasted_codes(self.txt_codes.get("1.0", "end"))
         folder = self.entry_folder.get().strip()
 
-        if not os.path.isfile(excel_path):
+        if not codes:
             messagebox.showerror(
                 "Lỗi",
-                "Vui lòng chọn đúng file danh sách!"
+                "Vui lòng paste danh sách mã vào ô bên trên!"
             )
             return
 
@@ -234,50 +243,12 @@ class CountMissingImageTab(ctk.CTkFrame):
 
         threading.Thread(
             target=self.check_images,
-            args=(excel_path, folder),
+            args=(codes, folder),
             daemon=True
         ).start()
 
-    def read_codes_from_excel(self, excel_path):
-        df = pd.read_excel(
-            excel_path,
-            header=None,
-            dtype=str,
-            keep_default_na=False
-        )
-
-        codes = []
-        seen = set()
-
-        for column in df.columns:
-            for value in df[column]:
-                code = self.normalize_code(value)
-
-                if not code:
-                    continue
-
-                if code in seen:
-                    continue
-
-                seen.add(code)
-                codes.append(code)
-
-        return codes
-
-    def check_images(self, excel_path, folder):
+    def check_images(self, codes, folder):
         try:
-            self.after(
-                0,
-                lambda: self.log("-> Đang đọc toàn bộ mã trong file...")
-            )
-
-            codes = self.read_codes_from_excel(excel_path)
-
-            if not codes:
-                raise ValueError(
-                    "Không tìm thấy mã nào trong file Excel."
-                )
-
             self.after(
                 0,
                 lambda: self.log(
@@ -309,8 +280,15 @@ class CountMissingImageTab(ctk.CTkFrame):
                 for code in codes
             }
 
+            # Hình chính: <mã>.jpg  |  Hình phụ: <mã>_1.jpg, <mã>_2.jpg, ...
             for file in image_files:
                 stem = file.stem
+                image_code = self.normalize_code(stem)
+
+                # Ưu tiên khớp nguyên tên (kể cả mã có dạng "ABC_1")
+                if image_code in image_map:
+                    image_map[image_code]["main"] += 1
+                    continue
 
                 match = re.fullmatch(r"(.+)_(\d+)", stem)
 
@@ -318,12 +296,6 @@ class CountMissingImageTab(ctk.CTkFrame):
                     base_code = self.normalize_code(match.group(1))
                     if base_code in image_map:
                         image_map[base_code]["sub"] += 1
-                    continue
-
-                image_code = self.normalize_code(stem)
-
-                if image_code in image_map:
-                    image_map[image_code]["main"] += 1
 
             missing = []
             total_have = 0
@@ -485,6 +457,6 @@ class CountMissingImageTab(ctk.CTkFrame):
                 0,
                 lambda: self.btn_check.configure(
                     state="normal",
-                    text="Kiểm Tra Ngay"
+                    text="Kiểm Tra"
                 )
             )
