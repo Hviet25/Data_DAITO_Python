@@ -389,6 +389,7 @@ async function crawlProductWithoutNewTab(message, sourceTabId) {
 
 // 「Kiểm tra hết hàng」: đọc bảng エリア別次回入荷予定 của một mã (発注番号 hoặc JAN)
 // qua tab IDATEN đang mở, không mở tab mới.
+let restockTabId = null;
 async function fetchRestockInfo(message) {
   const input = String(message.code || "").trim();
   if (!input) return { ok: false, error: "Thiếu 発注番号 / JAN." };
@@ -396,6 +397,25 @@ async function fetchRestockInfo(message) {
     return { ok: false, error: "Mã có ký tự không được hỗ trợ." };
 
   const url = buildProductUrl(input);
+  const payload = { type: "FETCH_RESTOCK_TABLE", code: input, productUrl: url };
+  const finish = (res) =>
+    res?.status === "product_page"
+      ? { ok: true, url, product: res }
+      : {
+          ok: false,
+          url,
+          product: res,
+          loginRequired: res?.status === "login_required",
+          error: res?.message || "Không nhận được phản hồi từ tab IDATEN.",
+        };
+
+  // Fast path: reuse the tab that answered last time (no tab scan per code).
+  if (restockTabId) {
+    const res = await sendToContent(restockTabId, payload, 1);
+    if (res && res.status !== "login_required") return finish(res);
+    restockTabId = null; // tab closed / logged out: pick a tab again
+  }
+
   const tabs = await chrome.tabs.query({ url: [IDATEN_MATCH] });
   if (!tabs.length) {
     return {
@@ -426,23 +446,18 @@ async function fetchRestockInfo(message) {
 
   let last = null;
   for (const { tabId } of candidates) {
-    const payload = { type: "FETCH_RESTOCK_TABLE", code: input, productUrl: url };
     let res = await sendToContent(tabId, payload, 2);
     if (!res) {
       await injectContentScript(tabId);
       res = await sendToContent(tabId, payload, 2);
     }
-    if (res?.status === "product_page") return { ok: true, url, product: res };
     last = res;
-    if (res?.status !== "login_required") break;
+    if (res && res.status !== "login_required") {
+      restockTabId = tabId;
+      break;
+    }
   }
-  return {
-    ok: false,
-    url,
-    product: last,
-    loginRequired: last?.status === "login_required",
-    error: last?.message || "Không nhận được phản hồi từ tab IDATEN.",
-  };
+  return finish(last);
 }
 
 async function downloadProductImages(message, sourceTabId) {

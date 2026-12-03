@@ -17,7 +17,7 @@
       "128": "icons/icon128.png"
     }
   },
-  "permissions": ["activeTab", "scripting", "tabs", "storage", "downloads", "nativeMessaging"],
+  "permissions": ["activeTab", "scripting", "tabs", "storage", "unlimitedStorage", "downloads", "nativeMessaging"],
   "host_permissions": [
     "https://www.idaten.ne.jp/*",
     "https://*.idaten.ne.jp/*",
