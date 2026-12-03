@@ -48,6 +48,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "OPEN_IDATEN_LOGIN") {
+    openIdatenLogin(message.url)
+      .then(sendResponse)
+      .catch((error) =>
+        sendResponse({ ok: false, error: error?.message || String(error) }),
+      );
+    return true;
+  }
+
   if (message.type === "FETCH_RESTOCK_INFO") {
     fetchRestockInfo(message)
       .then(sendResponse)
@@ -245,6 +254,26 @@ async function checkIdatenSession(message = {}) {
   };
 }
 
+// IDATEN timed out and wants a new login: open its login page in a new tab for
+// the user (the extension stores no password). Only IDATEN URLs are opened.
+async function openIdatenLogin(url) {
+  const target = /^https:\/\/www\.idaten\.ne\.jp\//i.test(String(url || ""))
+    ? url
+    : "https://www.idaten.ne.jp/portal/EOCCAK001_login.html?UnifyId=1";
+  const tab = await chrome.tabs.create({ url: target, active: true });
+  try {
+    if (tab.windowId) await chrome.windows.update(tab.windowId, { focused: true });
+  } catch (_) {}
+  return { ok: true, tabId: tab.id };
+}
+
+// Tabs sitting on the login page are skipped while any other IDATEN tab
+// exists: that is where the user is logging in again, requests must not touch it.
+function withoutLoginTabs(candidates) {
+  const usable = candidates.filter((c) => c.priority < 2);
+  return usable.length ? usable : candidates;
+}
+
 function buildProductUrl(code) {
   return (
     PRODUCT_URL_BASE +
@@ -313,7 +342,7 @@ async function crawlProductWithoutNewTab(message, sourceTabId) {
   }
 
   const failures = [];
-  for (const candidate of candidates) {
+  for (const candidate of withoutLoginTabs(candidates)) {
     const tabId = candidate.tab.id;
     let extracted = await sendToContent(
       tabId,
@@ -445,7 +474,7 @@ async function fetchRestockInfo(message) {
   candidates.sort((a, b) => a.priority - b.priority);
 
   let last = null;
-  for (const { tabId } of candidates) {
+  for (const { tabId } of withoutLoginTabs(candidates)) {
     let res = await sendToContent(tabId, payload, 2);
     if (!res) {
       await injectContentScript(tabId);

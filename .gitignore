@@ -18,3 +18,7 @@ myenv/
 
 # Macaron Register native host manifest (machine-specific, written by install.bat)
 extensions/macaron_register/host/com.daito.macaron_register.json
+
+# Chrome for Testing (451 MB, chrome.dll > 100 MB GitHub limit; unsigned so Smart App Control blocks it).
+# Not needed: the IDATEN tool uses the installed Chrome or Edge.
+driver/chrome-win64/

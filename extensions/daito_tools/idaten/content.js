@@ -22,6 +22,27 @@
     return cleanText(rawPageText(doc));
   }
 
+  // A page asks for a login only when it shows the login form (ID / password /
+  // OTP fields or the sign-in button). The URL says nothing: IDATEN serves the
+  // logged-in portal at ".../EOCCAK001_login.html/?UnifyId=1&UIUserId=…" too.
+  function isLoginForm(doc) {
+    return Boolean(
+      doc?.querySelector(
+        'input[type="password"], input[name="userName"], #otp-code, #signin-button',
+      ),
+    );
+  }
+  // The login page's path; only meaningful together with isLoginForm().
+  function isLoginPathUrl(url) {
+    try {
+      return /\/EOCCAK001_login\.html|\/login(?:[/?#]|$)/i.test(
+        new URL(url).pathname + "/",
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   function getPageStatus(doc = document, pageUrl = location.href) {
     if (doc === document && SHEET_HOST) {
       return {
@@ -41,14 +62,10 @@
       doc.querySelector(".titSec01 p.tit01")?.innerText ||
         doc.querySelector(".titSec01 p.tit01")?.textContent,
     );
-    const pathname = String(pageUrl || "").toLowerCase();
     const txt = bodyText(doc);
-    const hasLoginFields = Boolean(
-      doc.querySelector('input[type="password"]') ||
-      doc.querySelector("#otp-code") ||
-      doc.querySelector("#signin-button") ||
-      (/ログイン/.test(txt) && /パスワード|ID|認証/.test(txt) && !title),
-    );
+    // Decided by the page itself, never by the URL: after a time-out IDATEN shows
+    // the LOGGED-IN portal at ".../EOCCAK001_login.html/?UnifyId=1&UIUserId=…".
+    const hasLoginFields = isLoginForm(doc);
     const hasProductSignature = Boolean(
       title ||
       maker ||
@@ -56,7 +73,7 @@
       /仕切価格/.test(txt),
     );
 
-    if (hasLoginFields || pathname.includes("login")) {
+    if (hasLoginFields) {
       return {
         ready: true,
         status: "login_required",
@@ -597,11 +614,27 @@
     return Array.from(sibling.querySelectorAll("tr")).map((tr) => {
       const th = tr.querySelector("th");
       const td = tr.querySelector("td");
-      return [
-        th ? String(th.innerText || th.textContent || "").trim() : "",
-        td ? String(td.innerText || td.textContent || "").trim() : "",
-      ];
+      return [renderedText(th).trim(), renderedText(td).trim()];
     });
+  }
+
+  // innerText of a rendered page (tab / iframe). A document from DOMParser is never
+  // rendered, so innerText there is plain textContent: rebuild the line breaks instead.
+  function renderedText(el) {
+    if (!el) return "";
+    if (el.ownerDocument?.defaultView)
+      return String(el.innerText || el.textContent || "");
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll("script,style,noscript").forEach((n) => n.remove());
+    copy.querySelectorAll("br").forEach((n) => n.replaceWith("\n"));
+    copy
+      .querySelectorAll("p,div,li,tr,dt,dd,h1,h2,h3,h4,h5,h6")
+      .forEach((n) => n.append("\n"));
+    return String(copy.textContent || "")
+      .split("\n")
+      .map((line) => line.replace(/[\s ]+/g, " ").trim())
+      .filter(Boolean)
+      .join("\n");
   }
 
   function snapshotProductDocument(
@@ -772,6 +805,13 @@
       }
       if (current) {
         lastUrl = current.url;
+        if (
+          isForceLoginUrl(current.url) ||
+          (isLoginPathUrl(current.url) &&
+            frame.dataset.idatenLoadedAt &&
+            !isLoginForm(current.doc))
+        )
+          return { status: "force_login", url: current.url, snap: null, stable: false };
         const pageStatus = getPageStatus(current.doc, current.url);
         if (pageStatus.status === "login_required") {
           return {
@@ -852,9 +892,10 @@
     return latest;
   }
 
-  function createHiddenFrame(url) {
+  function createHiddenFrame(url, sandbox = "") {
     const frame = document.createElement("iframe");
     frame.setAttribute("aria-hidden", "true");
+    if (sandbox) frame.setAttribute("sandbox", sandbox); // must be set before src
     frame.tabIndex = -1;
     frame.style.cssText =
       "position:fixed!important;left:-12000px!important;top:0!important;width:1280px!important;height:900px!important;opacity:0!important;pointer-events:none!important;border:0!important;z-index:-2147483648!important;";
@@ -865,6 +906,166 @@
     frame.src = url;
     document.documentElement.appendChild(frame);
     return frame;
+  }
+
+  // --------------------------------------------------------------------
+  // Session lost (after a while IDATEN redirects to EOCCCC704_forcelogin.html,
+  // or to the login page): open the "continue" link (?forcelogin=1) and read
+  // the code again. The tab running the crawl never navigates away.
+  // --------------------------------------------------------------------
+  const FORCE_LOGIN_RE = /EOCCCC704_forcelogin/i;
+  const FORCE_LOGIN_PATH =
+    "/portal/pub/comm/EOCCCC704_forcelogin.html/?forcelogin=1";
+  const FORCE_LOGIN_BUTTON =
+    "#main > div > div.resultSec01 > p.btn > a:nth-child(2)";
+  // Link opened this many times in a row with no page read successfully in
+  // between: it is not helping, so stop and ask for a new login.
+  const FORCE_LOGIN_TRIES = 2;
+  const FORCE_LOGIN_MAX_READS = 10; // safety cap on re-reads of one code
+  let forceLoginTask = null;
+  let forceLoginDoneAt = 0;
+  let forceLoginStreak = 0;
+  // Set when the link led to the login page: until a page reads fine again, a
+  // lost session is reported at once (no new link-open while the user logs in).
+  let loginNeededUrl = "";
+  function isForceLoginUrl(url) {
+    return FORCE_LOGIN_RE.test(String(url || ""));
+  }
+
+  // Opens the "continue" link with this tab's cookies (same as clicking the button).
+  async function openForceLoginLink() {
+    const link = new URL(FORCE_LOGIN_PATH, location.origin).href;
+    const response = await fetchWithTimeout(
+      link,
+      {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+        redirect: "follow",
+        headers: { Accept: "text/html,application/xhtml+xml" },
+      },
+      PRODUCT_LOAD_TIMEOUT_MS,
+    );
+    const finalUrl = response.url || link;
+    const doc = new DOMParser().parseFromString(
+      (await responseHtmlText(response)).text,
+      "text/html",
+    );
+    // Still the page with the button (the link needs a real click): click it.
+    if (doc.querySelector(FORCE_LOGIN_BUTTON)) return clickForceLogin(finalUrl);
+    // The link normally lands on ".../EOCCAK001_login.html/?UnifyId=1&UIUserId=…",
+    // which is the LOGGED-IN portal: session restored. Only a page that really
+    // shows the login form needs the user (the extension stores no password).
+    if (isLoginForm(doc)) {
+      loginNeededUrl = finalUrl;
+      const error = new Error("IDATEN yêu cầu đăng nhập lại");
+      error.loginUrl = finalUrl;
+      throw error;
+    }
+    return "opened";
+  }
+
+  async function clickForceLogin(url) {
+    // No "allow-top-navigation": whatever the button does, it cannot replace this tab.
+    const frame = createHiddenFrame(
+      url,
+      "allow-same-origin allow-scripts allow-forms",
+    );
+    try {
+      let button = null;
+      const deadline = Date.now() + PRODUCT_LOAD_TIMEOUT_MS;
+      while (Date.now() < deadline && !button) {
+        await delay(STABLE_INTERVAL_MS);
+        const current = currentFrameDocument(frame);
+        if (!current) continue;
+        if (!isForceLoginUrl(current.url) && frame.dataset.idatenLoadedAt)
+          return "not_needed"; // IDATEN no longer asks
+        button = current.doc.querySelector(FORCE_LOGIN_BUTTON);
+      }
+      if (!button)
+        throw new Error("không thấy nút tiếp tục trên trang forcelogin");
+      const loadedBefore = frame.dataset.idatenLoadedAt;
+      button.removeAttribute("target");
+      button.click();
+      const until = Date.now() + 20000;
+      while (Date.now() < until) {
+        await delay(STABLE_INTERVAL_MS);
+        const current = currentFrameDocument(frame);
+        if (
+          frame.dataset.idatenLoadedAt !== loadedBefore &&
+          current &&
+          !isForceLoginUrl(current.url)
+        ) {
+          if (getPageStatus(current.doc, current.url).status === "login_required")
+            throw new Error("IDATEN chuyển về trang đăng nhập sau khi bấm tiếp tục");
+          return "clicked";
+        }
+      }
+      throw new Error("đã bấm tiếp tục nhưng IDATEN không chuyển trang");
+    } finally {
+      frame.remove();
+    }
+  }
+
+  // One link-open for all workers: requests that lose the session while it is in
+  // progress wait for it; requests that started before the last one just retry.
+  async function continueForceLogin(url, startedAt) {
+    if (forceLoginDoneAt > startedAt) return;
+    if (!forceLoginTask) {
+      forceLoginTask = (async () => {
+        try {
+          forceLoginStreak += 1;
+          await openForceLoginLink();
+          forceLoginDoneAt = Date.now();
+        } finally {
+          forceLoginTask = null;
+        }
+      })();
+    }
+    await forceLoginTask;
+  }
+
+  const sessionLost = (result) =>
+    ["force_login", "login_required"].includes(result?.status);
+
+  // Runs one page read; when the session is lost opens the "continue" link and reads again.
+  async function withForceLogin(read) {
+    let last = null;
+    for (let attempt = 0; attempt < FORCE_LOGIN_MAX_READS; attempt += 1) {
+      const startedAt = Date.now();
+      last = await read();
+      if (!sessionLost(last)) {
+        forceLoginStreak = 0; // a page was read: the session works again
+        loginNeededUrl = "";
+        return last;
+      }
+      if (loginNeededUrl)
+        return {
+          ...last,
+          status: "login_required",
+          loginUrl: loginNeededUrl,
+          message: "Phiên IDATEN hết hạn, cần đăng nhập lại.",
+        };
+      if (forceLoginStreak >= FORCE_LOGIN_TRIES) break;
+      try {
+        await continueForceLogin(last.url, startedAt);
+      } catch (error) {
+        return {
+          ...last,
+          status: "login_required",
+          loginUrl: error?.loginUrl || "",
+          message: error?.loginUrl
+            ? "Phiên IDATEN hết hạn, cần đăng nhập lại."
+            : `Hết phiên IDATEN, mở link tiếp tục phiên không được: ${error?.message || error}. Hãy đăng nhập lại.`,
+        };
+      }
+    }
+    return {
+      ...last,
+      status: "login_required",
+      message:
+        "IDATEN vẫn hết phiên sau khi mở link tiếp tục phiên. Hãy đăng nhập lại.",
+    };
   }
 
   async function scrapeProductViaHiddenFrame(
@@ -1032,15 +1233,7 @@
         const decodedHtml = await responseHtmlText(response);
         const html = decodedHtml.text;
         const finalUrl = response.url || productUrl;
-        if (/\/EOCCAK001_login\.html|\/login(?:[/?#]|$)/i.test(finalUrl)) {
-          return {
-            status: "login_required",
-            ready: true,
-            message:
-              "Request bị chuyển về trang đăng nhập. Hãy đăng nhập lại trong IDATEN.",
-            url: finalUrl,
-          };
-        }
+        if (isForceLoginUrl(finalUrl)) return { status: "force_login", url: finalUrl };
         if (!response.ok)
           return {
             status: "fetch_error",
@@ -1050,6 +1243,10 @@
             url: finalUrl,
           };
         const doc = new DOMParser().parseFromString(html, "text/html");
+        // Sent to the (logged-in) portal instead of the product: the session needs
+        // the "continue" link again. A real login form is handled just below.
+        if (isLoginPathUrl(finalUrl) && !isLoginForm(doc))
+          return { status: "force_login", url: finalUrl };
         const pageStatus = getPageStatus(doc, finalUrl);
         if (pageStatus.status === "login_required")
           return {
@@ -1074,11 +1271,12 @@
             bodyPreview: bodyText(doc).slice(0, 350),
           };
         }
-        // HTML fetch is the fallback only; unlike a live frame it cannot observe client-side rendering.
+        // One complete server response: nothing changes while it is read, so it is "stable".
+        // Whether the server HTML holds everything is decided by productMode (see below).
         return {
-          ...buildScrapeResult(snap, code, jan, false, finalUrl, ignoreNorm),
+          ...buildScrapeResult(snap, code, jan, true, finalUrl, ignoreNorm),
           iframeUsed: false,
-          extractionSource: "fetched_html_fallback",
+          extractionSource: "fetched_html",
           extractionEncoding: decodedHtml.encoding,
           httpStatus: response.status,
         };
@@ -1089,6 +1287,21 @@
     }
     throw new Error(
       lastError?.message || "Không thể kết nối IDATEN sau khi thử lại.",
+    );
+  }
+
+  // How this tab reads product pages, learned from the first product with all its data:
+  //  "fetch"   – name, price, spec and images are in the server HTML: one plain request (fast)
+  //  "frame"   – some of it needs JavaScript: render the page in a hidden iframe
+  //  "unknown" – not known yet: request the HTML, render to compare when something is missing
+  let productMode = "unknown";
+  function productPageComplete(result) {
+    return Boolean(
+      result?.status === "product_page" &&
+        result.name &&
+        hasDigit(result.priceText) &&
+        !result.specTableMissing &&
+        result.imageUrls?.length,
     );
   }
 
@@ -1107,85 +1320,109 @@
       Array.isArray(ignoreNorm) && ignoreNorm.length
         ? ignoreNorm
         : DEFAULT_IGNORE_SPEC_LABELS;
-    let frameResult;
-    try {
-      frameResult = await scrapeProductViaHiddenFrame(
-        expectedCode,
-        expectedJan,
-        url,
-        finalIgnoreNorm,
-      );
-      if (frameResult?.status === "product_page") return frameResult;
-      if (frameResult?.status === "login_required") {
-        return {
-          ...frameResult,
+    const loggedOut = (result) => ({
+      ...result,
+      expectedCode,
+      expectedJan,
+      identity: { codeFound: false, janFound: null },
+      priceText: "",
+      specText: "",
+      imageUrls: [],
+      check: "LỖI: session chuyển về trang đăng nhập",
+    });
+    const viaFetch = async () => {
+      try {
+        return await fetchProductDocumentFallback(
           expectedCode,
           expectedJan,
+          url,
+          finalIgnoreNorm,
+        );
+      } catch (error) {
+        const message = error?.message || String(error);
+        return {
+          status: /TIMEOUT/i.test(message) ? "timeout" : "fetch_error",
+          ready: false,
+          message: `LỖI: ${message}`,
+          check: `LỖI: ${message}`,
+          expectedCode,
+          expectedJan,
+          url,
           identity: { codeFound: false, janFound: null },
           priceText: "",
           specText: "",
           imageUrls: [],
-          check: "LỖI: session chuyển về trang đăng nhập",
         };
       }
-    } catch (error) {
-      frameResult = {
-        status: "frame_error",
-        message: error?.message || String(error),
-        url,
-      };
-    }
+    };
+    const viaFrame = async () => {
+      try {
+        return await scrapeProductViaHiddenFrame(
+          expectedCode,
+          expectedJan,
+          url,
+          finalIgnoreNorm,
+        );
+      } catch (error) {
+        return {
+          status: "frame_error",
+          message: error?.message || String(error),
+          url,
+        };
+      }
+    };
+    const done = (result, extra = {}) => ({ ...result, productMode, ...extra });
 
-    // Fallback for sites that prohibit an embedded same-origin page. This still uses the existing tab/session
-    // and never creates or navigates a browser tab.
-    try {
-      const fallback = await fetchProductDocumentFallback(
-        expectedCode,
-        expectedJan,
-        url,
-        finalIgnoreNorm,
-      );
-      if (fallback.status === "product_page")
-        return {
-          ...fallback,
-          frameFallbackReason:
-            frameResult?.message || frameResult?.status || "iframe unavailable",
-        };
-      if (fallback.status === "login_required") {
-        return {
-          ...fallback,
-          expectedCode,
-          expectedJan,
-          identity: { codeFound: false, janFound: null },
-          priceText: "",
-          specText: "",
-          imageUrls: [],
-          check: "LỖI: session chuyển về trang đăng nhập",
-        };
+    const readOnce = async () => {
+      // Fast path: plain HTML request read with DOMParser — nothing rendered, no images/CSS/JS loaded.
+      let fetched = null;
+      if (productMode !== "frame") {
+        fetched = await viaFetch();
+        if (fetched.status === "force_login") return fetched;
+        if (fetched.status === "login_required") return done(loggedOut(fetched));
+        if (fetched.status === "product_page" && productPageComplete(fetched)) {
+          productMode = "fetch";
+          return done(fetched);
+        }
+        // The server HTML is known to hold everything: a missing part (or a page
+        // without a product name) is the real answer, no need to render it.
+        if (productMode === "fetch" && fetched.status === "product_page")
+          return done(fetched);
+        if (productMode === "fetch" && fetched.status === "empty_product")
+          return done(fetched, {
+            message: "LỖI: trang không có tên sản phẩm (mã không tồn tại?).",
+            check: "LỖI: trang không có tên sản phẩm (mã không tồn tại?).",
+          });
       }
-      return {
-        ...fallback,
+
+      // Slow path: render the page in a hidden iframe (data that needs JavaScript).
+      const framed = await viaFrame();
+      if (framed.status === "force_login") return framed;
+      if (framed.status === "login_required") return done(loggedOut(framed));
+      if (framed.status === "product_page") {
+        if (
+          productMode === "unknown" &&
+          productPageComplete(framed) &&
+          !productPageComplete(fetched)
+        )
+          productMode = "frame";
+        return done(framed);
+      }
+      // iframe could not be read (blocked, timeout…): fall back to the HTML request.
+      if (!fetched) fetched = await viaFetch();
+      if (fetched.status === "force_login") return fetched;
+      if (fetched.status === "login_required") return done(loggedOut(fetched));
+      return done(fetched, {
         frameFallbackReason:
-          frameResult?.message || frameResult?.status || "iframe unavailable",
-      };
-    } catch (error) {
-      const message = error?.message || String(error);
-      return {
-        status: /TIMEOUT/i.test(message) ? "timeout" : "fetch_error",
-        ready: false,
-        message: `LỖI: ${message}`,
-        check: `LỖI: ${message}`,
-        expectedCode,
-        expectedJan,
-        url,
-        identity: { codeFound: false, janFound: null },
-        priceText: "",
-        specText: "",
-        imageUrls: [],
-        frameFallbackReason:
-          frameResult?.message || frameResult?.status || "iframe unavailable",
-      };
-    }
+          framed.message || framed.status || "iframe unavailable",
+      });
+    };
+
+    // EOCCCC704_forcelogin: click "continue" and read this product again.
+    const result = await withForceLogin(readOnce);
+    return result.status === "login_required" && !result.check
+      ? done(loggedOut(result))
+      : result;
   }
 
   // Python scrape_product identity behavior: accept if JAN/code is visible; otherwise
@@ -1206,7 +1443,9 @@
 
     let previous = first;
     for (let attempt = 2; attempt <= 3; attempt += 1) {
-      await delay(attempt === 2 ? 1000 : 2000);
+      // A fetched page is always a fresh response (cache: no-store): a short pause is enough.
+      if (productMode === "fetch") await delay(attempt === 2 ? 300 : 600);
+      else await delay(attempt === 2 ? 1000 : 2000);
       let current;
       try {
         current = await fetchAndExtractProductOnce(
@@ -1369,6 +1608,11 @@
               message: "Chrome không cho đọc DOM của iframe IDATEN.",
             };
         } else {
+          if (
+            isForceLoginUrl(current.url) ||
+            (isLoginPathUrl(current.url) && loadedAt > 0 && !isLoginForm(current.doc))
+          )
+            return { status: "force_login", url: current.url };
           if (getPageStatus(current.doc, current.url).status === "login_required")
             return {
               status: "login_required",
@@ -1428,12 +1672,7 @@
       PRODUCT_LOAD_TIMEOUT_MS,
     );
     const finalUrl = response.url || productUrl;
-    if (/\/EOCCAK001_login\.html|\/login(?:[/?#]|$)/i.test(finalUrl))
-      return {
-        status: "login_required",
-        message: "Request bị chuyển về trang đăng nhập. Hãy đăng nhập lại IDATEN.",
-        url: finalUrl,
-      };
+    if (isForceLoginUrl(finalUrl)) return { status: "force_login", url: finalUrl };
     if (!response.ok)
       return {
         status: "fetch_error",
@@ -1444,6 +1683,9 @@
       (await responseHtmlText(response)).text,
       "text/html",
     );
+    // Sent to the (logged-in) portal instead of the product: needs the "continue" link again.
+    if (isLoginPathUrl(finalUrl) && !isLoginForm(doc))
+      return { status: "force_login", url: finalUrl };
     if (getPageStatus(doc, finalUrl).status === "login_required")
       return {
         status: "login_required",
@@ -1475,7 +1717,9 @@
       ...extra,
     });
     const final = (r) =>
-      ["product_page", "login_required", "not_found"].includes(r.status);
+      ["product_page", "login_required", "not_found", "force_login"].includes(
+        r.status,
+      );
     const viaFetch = async () => {
       try {
         return await fetchRestockFallback(url);
@@ -1496,26 +1740,31 @@
       }
     };
 
-    if (restockMode === "frame") {
+    const readOnce = async () => {
+      if (restockMode === "frame") {
+        const framed = await viaFrame();
+        if (final(framed)) return done(framed);
+        return done(await viaFetch(), { frameFallbackReason: framed.message });
+      }
+      // Fast path: plain HTML request, nothing rendered.
+      const fetched = await viaFetch();
+      if (fetched.status === "product_page" && fetched.tableFound) {
+        restockMode = "fetch";
+        return done(fetched);
+      }
+      if (["login_required", "force_login"].includes(fetched.status))
+        return done(fetched);
+      // The table is known to come with the server HTML: "no table" is the real answer.
+      if (restockMode === "fetch" && final(fetched)) return done(fetched);
+      // Not known yet whether the table needs JavaScript: confirm with a rendered page.
       const framed = await viaFrame();
+      if (framed.status === "product_page" && framed.tableFound)
+        restockMode = "frame";
       if (final(framed)) return done(framed);
-      return done(await viaFetch(), { frameFallbackReason: framed.message });
-    }
-    // Fast path: plain HTML request, nothing rendered.
-    const fetched = await viaFetch();
-    if (fetched.status === "product_page" && fetched.tableFound) {
-      restockMode = "fetch";
-      return done(fetched);
-    }
-    if (fetched.status === "login_required") return done(fetched);
-    // The table is known to come with the server HTML: "no table" is the real answer.
-    if (restockMode === "fetch" && final(fetched)) return done(fetched);
-    // Not known yet whether the table needs JavaScript: confirm with a rendered page.
-    const framed = await viaFrame();
-    if (framed.status === "product_page" && framed.tableFound)
-      restockMode = "frame";
-    if (final(framed)) return done(framed);
-    return done(final(fetched) ? fetched : framed);
+      return done(final(fetched) ? fetched : framed);
+    };
+    // EOCCCC704_forcelogin: click "continue" and read this code again.
+    return done(await withForceLogin(readOnce));
   }
 
   function startOfDay(date) {
@@ -1679,7 +1928,9 @@
   }
   async function fetchImageBytes(imageUrl, referer) {
     let lastError = null;
+    let forced = false;
     for (let attempt = 1; attempt <= MAX_FETCH_ATTEMPTS; attempt += 1) {
+      const startedAt = Date.now();
       try {
         const parsed = new URL(imageUrl);
         if (
@@ -1708,6 +1959,17 @@
           },
           IMAGE_FETCH_TIMEOUT_MS,
         );
+        if (
+          !forced &&
+          (isForceLoginUrl(response.url) ||
+            /\/EOCCAK001_login\.html|\/login(?:[/?#]|$)/i.test(response.url))
+        ) {
+          // Session lost: open the "continue" link, then download again.
+          forced = true;
+          await continueForceLogin(response.url, startedAt);
+          attempt -= 1;
+          continue;
+        }
         if (!response.ok)
           throw new Error(`HTTP ${response.status} khi tải ảnh.`);
         const contentType = String(
@@ -2636,6 +2898,22 @@
                 if (attempt >= PRODUCT_RETRY_COUNT || sessionError) break;
                 await delay(220);
               }
+              // IDATEN timed out: wait for the user to log in again, then redo this product.
+              if (
+                crawl?.product?.status === "login_required" &&
+                !batchStopRequested
+              ) {
+                const back = await waitForRelogin(
+                  crawl.product.loginUrl,
+                  item.code,
+                  () => batchStopRequested,
+                );
+                if (back) {
+                  item.status = "pending";
+                  i -= 1;
+                  continue;
+                }
+              }
               const product = crawl?.product;
               if (crawl?.ok && product?.status === "product_page") {
                 consecutiveErrors = 0;
@@ -2878,6 +3156,49 @@
     let stockRenderTimer = null;
     let stockRunStats = { startedAt: 0, done: 0 };
     let lastStockOutput = null;
+    // ------------------------------------------------------------------
+    // IDATEN times out after a few hundred codes; its "continue" link then
+    // leads to the login page. The extension stores no password, so: open the
+    // login page in a new tab, ask the user to log in there, re-check every few
+    // seconds, and carry on by itself once the session is back. All workers
+    // share one wait. Returns true when logged in again, false on stop/timeout.
+    // ------------------------------------------------------------------
+    const RELOGIN_POLL_MS = 5000;
+    const RELOGIN_MAX_WAIT_MS = 20 * 60 * 1000;
+    let reloginTask = null;
+    function waitForRelogin(loginUrl, probeCode, isStopped) {
+      if (reloginTask) return reloginTask;
+      reloginTask = (async () => {
+        const opened = await chrome.runtime
+          .sendMessage({ type: "OPEN_IDATEN_LOGIN", url: loginUrl || "" })
+          .catch(() => null);
+        status(
+          `⏸ Phiên IDATEN hết hạn. ${opened?.ok ? "Đã mở trang đăng nhập IDATEN ở tab mới — h" : "H"}ãy đăng nhập lại (ID / Password / OTP). Tool sẽ tự chạy tiếp khi đăng nhập xong.`,
+          "error",
+        );
+        const deadline = Date.now() + RELOGIN_MAX_WAIT_MS;
+        while (Date.now() < deadline) {
+          await delay(RELOGIN_POLL_MS);
+          if (isStopped()) return false;
+          const probe = await chrome.runtime
+            .sendMessage({ type: "FETCH_RESTOCK_INFO", code: probeCode })
+            .catch(() => null);
+          if (probe && !probe.loginRequired && (probe.ok || probe.product)) {
+            status("✓ Đã đăng nhập lại IDATEN, chạy tiếp…", "good");
+            return true;
+          }
+        }
+        status(
+          "Hết 20 phút chờ đăng nhập lại. Hãy đăng nhập IDATEN rồi bấm Chạy / tiếp tục.",
+          "error",
+        );
+        return false;
+      })().finally(() => {
+        reloginTask = null;
+      });
+      return reloginTask;
+    }
+
     function stockConcurrency() {
       const n = Math.round(Number($("stockConcurrency").value));
       const workers = Number.isFinite(n)
@@ -3154,24 +3475,38 @@
         while (!stockStopRequested && next < queue.length) {
           const item = queue[next++];
           item.status = "running";
-          let res;
-          for (let attempt = 1; attempt <= 2; attempt += 1) {
-            try {
-              res = await chrome.runtime.sendMessage({
-                type: "FETCH_RESTOCK_INFO",
-                code: item.input,
-              });
-            } catch (error) {
-              res = { ok: false, error: error?.message || String(error) };
+          const check = async () => {
+            let res;
+            for (let attempt = 1; attempt <= 2; attempt += 1) {
+              try {
+                res = await chrome.runtime.sendMessage({
+                  type: "FETCH_RESTOCK_INFO",
+                  code: item.input,
+                });
+              } catch (error) {
+                res = { ok: false, error: error?.message || String(error) };
+              }
+              // Retry once only for transient failures (timeout, network…), never
+              // for "logged out" or "code does not exist".
+              const transient =
+                !res?.ok &&
+                !res?.loginRequired &&
+                res?.product?.status !== "not_found";
+              if (!transient || stockStopRequested) break;
+              await delay(500);
             }
-            // Retry once only for transient failures (timeout, network…), never
-            // for "logged out" or "code does not exist".
-            const transient =
-              !res?.ok &&
-              !res?.loginRequired &&
-              res?.product?.status !== "not_found";
-            if (!transient || stockStopRequested) break;
-            await delay(500);
+            return res;
+          };
+          let res = await check();
+          // IDATEN timed out: wait for the user to log in again, then redo this code.
+          while (res?.loginRequired && !stockStopRequested) {
+            const back = await waitForRelogin(
+              res.product?.loginUrl,
+              item.input,
+              () => stockStopRequested,
+            );
+            if (!back) break;
+            res = await check();
           }
           item.checkedAt = new Date().toISOString();
           if (res?.ok && res.product) {
