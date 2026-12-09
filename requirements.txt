@@ -1,4 +1,5 @@
-# DATA DAITO - install with setup.bat (or: pip install -r requirements.txt)
+# DATA DAITO - install with setup.bat (or: pip install -r requirements.txt). Needs 64-bit Python 3.12 - 3.14:
+# pandas and onnxruntime below have no build for 3.15, numpy none for 3.11. Same range in setup.bat (CHECK).
 # Exact versions = the set tested on the team PC (Python 3.14). Newer, untested versions can be
 # blocked by Windows Smart App Control, so change a version here only after testing it.
 
@@ -13,6 +14,7 @@ six==1.17.0
 tzdata==2026.3
 openpyxl==3.1.5
 et_xmlfile==2.0.0
+xlrd==2.0.2  # pandas needs it to read .xls (Rakuten URL, Keppin/Hanbai)
 requests==2.34.2
 certifi==2026.7.22
 charset-normalizer==3.5.1

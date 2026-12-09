@@ -36,6 +36,9 @@ from tkinter import filedialog, messagebox, ttk
 import customtkinter as ctk
 from tksheet import Sheet
 
+from layout.theme import style_title_bar
+from layout.widgets import ERROR_TEXT as RED, MUTED, OK_TEXT as GREEN, TILE, PrimaryButton, ghost_button, page_header, shorten
+
 try:
     import pymysql
 except ImportError:  # shown in the UI instead of crashing the whole app
@@ -87,18 +90,14 @@ MISSING_HEADERS = ["発注番号", "状態"]
 BATCH_SIZE = 1000  # codes per query, keeps each IN (...) a sane size
 CONFIG_FILE = Path(os.environ.get("APPDATA") or Path.home()) / "DATA_DAITO" / "sc_database.json"
 
-GREEN = ("#2b8a3e", "#4ade80")
-RED = ("#B42318", "#F97066")
-MUTED = ("gray45", "gray60")
-
 # table colours per appearance mode
 TABLE_COLORS = {
     "Light": dict(bg="#FFFFFF", fg="#111827", head_bg="#EEF1F5", grid="#E5E7EB", stripe="#F7F9FC", select="#DBEAFE",
                   key_bg="#FFF1C2", key_fg="#7A4B00", key_head_bg="#F59E0B", key_head_fg="#FFFFFF",
                   miss_bg="#FEF3F2", miss_fg="#B42318", scroll="#C7CDD6", scroll_hover="#9AA3AF"),
-    "Dark": dict(bg="#1F2226", fg="#E5E7EB", head_bg="#2A2E33", grid="#33373D", stripe="#25292E", select="#1E3A5F",
+    "Dark": dict(bg="#1C1C1E", fg="#F2F2F4", head_bg="#353538", grid="#333336", stripe="#232325", select="#17406D",
                  key_bg="#3A3120", key_fg="#FCD34D", key_head_bg="#B45309", key_head_fg="#FFFFFF",
-                 miss_bg="#3A1F1F", miss_fg="#FCA5A5", scroll="#4B5563", scroll_hover="#6B7280"),
+                 miss_bg="#3A1F1F", miss_fg="#FCA5A5", scroll="#5C5C61", scroll_hover="#7C7C82"),
 }
 
 
@@ -146,11 +145,11 @@ def save_config(cfg):
 def connection_settings(cfg):
     """Config dict (encrypted password) -> kwargs for pymysql.connect."""
     if not cfg.get("host") or not cfg.get("user"):
-        raise ValueError("Chưa cấu hình database. Bấm ⚙ Cài đặt DB.")
+        raise ValueError("Chưa cấu hình database. Bấm Cài đặt DB.")
     try:
         password = decrypt_password(cfg["password"]) if cfg.get("password") else ""
     except (OSError, ValueError):
-        raise ValueError("Không giải mã được mật khẩu (khác máy / khác user Windows). Nhập lại mật khẩu trong ⚙ Cài đặt DB.")
+        raise ValueError("Không giải mã được mật khẩu (khác máy / khác user Windows). Nhập lại mật khẩu trong Cài đặt DB.")
     return {
         "host": cfg["host"],
         "port": int(cfg.get("port") or 3306),
@@ -361,8 +360,9 @@ class DbSettingsDialog(ctk.CTkToplevel):
                       command=self.delete).grid(row=0, column=0, sticky="w")
         self.btn_test = ctk.CTkButton(buttons, text="Kiểm tra kết nối", width=130, command=self.test)
         self.btn_test.grid(row=0, column=1, padx=6)
-        ctk.CTkButton(buttons, text="Lưu", width=90, fg_color="#2b8a3e", hover_color="#1b5e20", command=self.save).grid(row=0, column=2)
+        PrimaryButton(buttons, text="Lưu", width=90, height=28, font=ctk.CTkFont(size=13), command=self.save).grid(row=0, column=2)
 
+        style_title_bar(self)
         self.after(100, self._focus)
 
     def _focus(self):
@@ -466,21 +466,16 @@ class ScOrderSearchTab(ctk.CTkFrame):
 
     # ---------- layout
     def _build_header(self):
-        head = ctk.CTkFrame(self, fg_color="transparent")
-        head.grid(row=0, column=0, columnspan=2, padx=20, pady=(18, 10), sticky="ew")
-        head.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(head, text="Order to Supplier", font=ctk.CTkFont(size=20, weight="bold")).grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(head, text="edi + hrnb  •  tra cứu ngày theo 発注番号  •  直送 / 南港・他", font=("Segoe UI", 11),
-                     text_color=MUTED).grid(row=1, column=0, sticky="w")
+        head = page_header(self, "Order to Supplier", "edi + hrnb  •  tra cứu ngày theo 発注番号  •  直送 / 南港・他")
+        head.grid(row=0, column=0, columnspan=2, padx=20, pady=(16, 10), sticky="ew")
         self.conn_label = ctk.CTkLabel(head, text="", height=28, corner_radius=14, font=("Segoe UI", 11),
-                                       fg_color=("#EEF1F5", "#2A2E33"))
+                                       fg_color=TILE)
         self.conn_label.grid(row=0, column=1, rowspan=2, padx=10)
-        ctk.CTkButton(head, text="⚙  Cài đặt DB", width=110, height=32, fg_color="transparent", border_width=1,
-                      text_color=("gray15", "gray90"), command=self.open_settings).grid(row=0, column=2, rowspan=2)
+        ghost_button(head, "Cài đặt DB", self.open_settings, width=100).grid(row=0, column=2, rowspan=2)
 
     def _build_input_panel(self):
         panel = ctk.CTkFrame(self, corner_radius=12, width=184)
-        panel.grid(row=1, column=0, padx=(20, 6), pady=(0, 10), sticky="ns")
+        panel.grid(row=1, column=0, padx=(20, 6), pady=(0, 16), sticky="ns")
         panel.grid_rowconfigure(2, weight=1)
         panel.grid_columnconfigure(0, weight=1)
 
@@ -498,18 +493,16 @@ class ScOrderSearchTab(ctk.CTkFrame):
         self.code_count = ctk.CTkLabel(panel, text="", font=("Segoe UI", 11), text_color=MUTED, justify="left")
         self.code_count.grid(row=3, column=0, padx=14, pady=(6, 8), sticky="w")
 
-        self.btn_search = ctk.CTkButton(panel, text="Tìm kiếm", height=40, font=ctk.CTkFont(size=14, weight="bold"),
-                                        fg_color="#2b8a3e", hover_color="#1b5e20", command=self.search)
+        self.btn_search = PrimaryButton(panel, text="Tìm kiếm", height=40, font=ctk.CTkFont(size=14, weight="bold"), command=self.search)
         self.btn_search.grid(row=4, column=0, padx=14, sticky="ew")
-        ctk.CTkButton(panel, text="Xóa hết", height=30, fg_color="transparent", border_width=1,
-                      text_color=("gray15", "gray90"), command=self.clear).grid(row=5, column=0, padx=14, pady=(8, 0), sticky="ew")
+        ghost_button(panel, "Xóa hết", self.clear).grid(row=5, column=0, padx=14, pady=(8, 0), sticky="ew")
 
         self.status = ctk.CTkLabel(panel, text="", wraplength=156, justify="left", font=("Segoe UI", 11))
         self.status.grid(row=6, column=0, padx=14, pady=(8, 14), sticky="w")
 
     def _build_result_panel(self):
         panel = ctk.CTkFrame(self, corner_radius=12)
-        panel.grid(row=1, column=1, padx=(6, 20), pady=(0, 10), sticky="nsew")
+        panel.grid(row=1, column=1, padx=(6, 20), pady=(0, 16), sticky="nsew")
         panel.grid_columnconfigure(0, weight=1)
         panel.grid_rowconfigure(2, weight=1)
 
@@ -520,7 +513,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         for i, (key, caption) in enumerate([("input", "Mã đã nhập"), ("found", "Tìm thấy"),
                                             ("missing", "Không thấy"), ("time", "Thời gian")]):
             tiles.grid_columnconfigure(i, weight=1, uniform="tile")
-            tile = ctk.CTkFrame(tiles, corner_radius=10, fg_color=("#F3F5F8", "#24272B"))
+            tile = ctk.CTkFrame(tiles, corner_radius=10, fg_color=TILE)
             tile.grid(row=0, column=i, padx=(0 if i == 0 else 4, 0 if i == 3 else 4), sticky="ew")
             ctk.CTkLabel(tile, text=caption, font=("Segoe UI", 11), text_color=MUTED).pack(anchor="w", padx=12, pady=(8, 0))
             value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=20, weight="bold"))
@@ -620,7 +613,7 @@ class ScOrderSearchTab(ctk.CTkFrame):
         if pymysql is None:
             text, color = "  ● Thiếu PyMySQL - chạy setup.bat  ", RED
         elif cfg.get("host") and cfg.get("user"):
-            text, color = f"  ● {cfg['user']} @ {cfg['host']}:{cfg.get('port', 3306)}  ", GREEN
+            text, color = f"  ● {cfg['user']} @ {shorten(cfg['host'], 30)}  ", GREEN
         else:
             text, color = "  ● Chưa cấu hình database  ", MUTED
         self.conn_label.configure(text=text, text_color=color)

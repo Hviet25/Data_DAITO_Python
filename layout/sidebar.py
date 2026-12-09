@@ -1,68 +1,115 @@
 import customtkinter as ctk
-from layout.general_tool import *
-from layout.task_tool import *
-from layout.unei_tool import *
-from layout.sc_tool import *
+from layout.theme import ACCENT, FONT, MUTED, NAV_HOVER, SIDEBAR, TEXT, animate, mix
+
+# group: (title, [(tool, name in the sidebar)])
+GROUPS = {
+    "general": ("GENERAL TOOLS", [
+        ("png", "PNG → JPG"),
+        ("resize", "598 × 598"),
+        ("missing", "Count & Missing Images"),
+        ("copy", "Copy Image"),
+        ("ocr", "TIFF → PDF & Word"),
+        ("name_fixer", "Image Name Fixer"),
+    ]),
+    "task": ("TASK TOOLS", [
+        ("idaten", "Idaten Tool"),
+        ("keppin_hanbai", "欠品・販売"),
+        ("rakuten", "Rakuten URL"),
+        ("rinrei", "Rinrei Check"),
+        ("yamato", "Yamato Tool"),
+    ]),
+    "unei": ("UNEI", [
+        ("no6", "No6.Unei"),
+        ("no19", "No19.Unei"),
+    ]),
+    "sc": ("SC", [
+        ("order_supplier", "Order to Supplier"),
+        ("supplier_count", "仕入先別"),
+    ]),
+}
+
+
+class NavButton(ctk.CTkButton):
+    """Sidebar row: the background fades on hover, and turns blue while its tool is on show."""
+
+    def __init__(self, master, **kwargs):
+        options = dict(anchor="w", corner_radius=7, border_spacing=4, fg_color=SIDEBAR, hover=False)
+        super().__init__(master, **{**options, **kwargs})
+        self.active = self.hovered = False
+        self.bind("<Enter>", lambda e: self.set_hover(True))
+        self.bind("<Leave>", lambda e: self.set_hover(False))
+
+    def set_hover(self, hovered):
+        self.hovered = hovered
+        if not self.active:
+            self.fade_to(NAV_HOVER if hovered else SIDEBAR)
+
+    def set_active(self, active):
+        if active != self.active:
+            self.active = active
+            self.fade_to(ACCENT if active else NAV_HOVER if self.hovered else SIDEBAR)
+
+    def fade_to(self, color):
+        start = self.cget("fg_color")   # always animate, even from the same colour: it stops a fade still running
+        animate(self, lambda t: self.configure(fg_color=mix(start, color, t)), ms=130)
+
+
+class NavGroup:
+    """Group title (white while open), and its tools that slide open below."""
+    ROW = 34
+
+    def __init__(self, app, row, name):
+        title, tools = GROUPS[name]
+        self.is_open = False
+        self.full = self.ROW * len(tools) + 6
+
+        self.header = NavButton(app.sidebar, text=title, height=30, text_color=MUTED,
+                                font=(FONT, 11, "bold"), command=lambda: app.toggle_group(name))
+        self.header.grid(row=row, column=0, padx=10, pady=(6, 2), sticky="ew")
+
+        # The rows keep their size inside "body"; only the height of "body" changes while sliding
+        self.body = ctk.CTkFrame(app.sidebar, fg_color="transparent", corner_radius=0, height=0)
+        self.body.grid(row=row + 1, column=0, padx=10, sticky="ew")
+        self.body.grid_propagate(False)
+        self.body.grid_columnconfigure(0, weight=1)
+        self.body.grid_remove()
+
+        self.buttons = {}
+        for i, (tool, text) in enumerate(tools):
+            button = NavButton(self.body, text=f"  {text}", height=self.ROW - 2, text_color=TEXT,
+                               font=(FONT, 13), command=lambda t=tool: app.show_tool(name, t))
+            button.grid(row=i, column=0, pady=1, sticky="ew")
+            self.buttons[tool] = button
+
+    def set_open(self, is_open):
+        if is_open == self.is_open:
+            return
+        self.is_open = is_open
+        self.header.configure(text_color=TEXT if is_open else MUTED)
+        start, end = self.body.cget("height"), self.full if is_open else 0
+        self.body.grid()
+
+        def step(t):
+            self.body.configure(height=round(start + (end - start) * t))
+            if t == 1 and not is_open:
+                self.body.grid_remove()
+        animate(self.body, step, ms=200)
+
+    def set_active(self, tool):
+        for name, button in self.buttons.items():
+            button.set_active(name == tool)
+
 
 def create_sidebar(app):
         app.logo_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent" )
-        app.logo_frame.grid(row=0, column=0, padx=20, pady=(25, 20), sticky="ew" )
-        ctk.CTkLabel(app.logo_frame, text="TOOLS", font=("Segoe UI", 24, "bold") ).pack(anchor="w")
-        ctk.CTkLabel(app.logo_frame, text="DATA TEAM", font=("Segoe UI", 11), text_color=("gray40", "gray60") ).pack(anchor="w")
+        app.logo_frame.grid(row=0, column=0, padx=20, pady=(18, 12), sticky="ew" )
+        ctk.CTkLabel(app.logo_frame, text="TOOLS", font=(FONT, 22, "bold"), height=28).pack(anchor="w")
+        ctk.CTkLabel(app.logo_frame, text="DATA TEAM", font=(FONT, 11), text_color=MUTED, height=16).pack(anchor="w")
 
-        app.btn_general = ctk.CTkButton(app.sidebar, text="⚙  GENERAL TOOLS", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_general_tools)
-        app.btn_general.grid(row=2, column=0, padx=12, pady=3, sticky="ew" )
-        app.general_tools_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent" )
-        app.general_tools_frame.grid(row=3, column=0, padx=22, sticky="ew" )
-        app.general_tools_frame.grid_columnconfigure( 0, weight=1 )
+        app.nav_groups = {name: NavGroup(app, 2 + 2 * i, name) for i, name in enumerate(GROUPS)}
 
-        app.btn_task = ctk.CTkButton( app.sidebar, text="◆  TASK TOOLS", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_task_tools)
-        app.btn_task.grid(row=4, column=0, padx=12, pady=3, sticky="ew" )
-        app.task_tools_frame = ctk.CTkFrame( app.sidebar, fg_color="transparent" )
-        app.task_tools_frame.grid(row=5, column=0, padx=22, sticky="ew" )
-        app.task_tools_frame.grid_columnconfigure(0, weight=1 )
-
-        app.btn_unei = ctk.CTkButton(app.sidebar, text="◆  UNEI", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_unei_tools)
-        app.btn_unei.grid(row=6, column=0, padx=12, pady=3, sticky="ew")
-        app.unei_tools_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent")
-        app.unei_tools_frame.grid(row=7, column=0, padx=22, sticky="ew")
-        app.unei_tools_frame.grid_columnconfigure(0, weight=1)
-
-        app.btn_sc = ctk.CTkButton(app.sidebar, text="◆  SC", anchor="w", height=42, corner_radius=8, fg_color="transparent", hover_color=("#E4E8ED", "#25282D"), text_color=("gray15", "gray90"), font=("Segoe UI", 13, "bold"), command=app.toggle_sc_tools)
-        app.btn_sc.grid(row=8, column=0, padx=12, pady=3, sticky="ew")
-        app.sc_tools_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent")
-        app.sc_tools_frame.grid(row=9, column=0, padx=22, sticky="ew")
-        app.sc_tools_frame.grid_columnconfigure(0, weight=1)
-
-
-        create_general_tool_button(app, "png", "1.  PNG → JPG", 0 )
-        create_general_tool_button(app, "resize", "2.  598 × 598", 1 )
-        create_general_tool_button(app, "missing", "3.  Count & Missing Images", 2 )
-        create_general_tool_button(app, "copy", "4.  Copy Image", 3 )
-        create_general_tool_button(app, "ocr", "5.  TIFF → PDF & Word", 4 )
-        create_general_tool_button(app, "name_fixer", "6.  Image Name Fixer", 5 )
-
-        create_task_tool_button(app, "idaten", "1.  Idaten Tool", 0 )
-        create_task_tool_button(app, "keppin_hanbai", "2.  欠品・販売", 1 )
-        create_task_tool_button(app, "rakuten", "3.  Rakuten URL", 2)
-        create_task_tool_button(app, "rinrei", "4.  Rinrei Check", 3)
-        create_task_tool_button(app, "yamato", "5.  Yamato Tool", 4)
-
-        create_unei_tool_button(app, "no6", "1.  No6.Unei", 0)
-        create_unei_tool_button(app, "no19", "2.  No19.Unei", 1)
-
-        create_sc_tool_button(app, "order_supplier", "1.  Order to Supplier", 0)
-        create_sc_tool_button(app, "supplier_count", "2.  仕入先別", 1)
-
-        app.general_tools_frame.grid_remove()
-        app.task_tools_frame.grid_remove()
-        app.unei_tools_frame.grid_remove()
-        app.sc_tools_frame.grid_remove()
-
-        app.bottom_frame = ctk.CTkFrame(app.sidebar, fg_color="transparent" )
-        app.bottom_frame.grid(row=11, column=0, padx=15, pady=15, sticky="sew" )
-        app.bottom_frame.grid_columnconfigure(0, weight=1 )
-
-        app.version_label = ctk.CTkLabel( app.bottom_frame, text="Data Team VN", font=("Segoe UI", 10), text_color=("gray50", "gray60") )
-        app.version_label.grid( row=0, column=0 )
-
+        # Free space goes below the last group
+        bottom = 2 + 2 * len(GROUPS)
+        app.sidebar.grid_rowconfigure(bottom, weight=1)
+        app.version_label = ctk.CTkLabel(app.sidebar, text="Data Team VN", font=(FONT, 10), text_color=MUTED)
+        app.version_label.grid(row=bottom + 1, column=0, pady=12)

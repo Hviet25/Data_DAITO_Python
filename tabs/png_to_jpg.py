@@ -1,6 +1,7 @@
 import os
 import threading
 import customtkinter as ctk
+from layout.widgets import ERROR_TEXT, OK_TEXT, PreviewBox, TileRow, action_buttons, path_field, progress_log, tool_page
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageOps
 
@@ -9,97 +10,17 @@ class PngToJpgTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
 
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
-        self.preview_image_obj = None
+        left, right = tool_page(self, "Image → JPG", "Chuyển mọi định dạng ảnh sang JPG, nền trong suốt thành nền trắng.")
+        left.grid_rowconfigure(2, weight=1)
+        self.input_entry = path_field(left, 0, "Thư mục nguồn", self.browse_input, "Thư mục chứa ảnh", first=True)
+        self.output_entry = path_field(left, 1, "Thư mục đích", self.browse_output, "Nơi lưu ảnh JPG")
+        self.preview = PreviewBox(left, "Ảnh vừa xử lý sẽ hiện ở đây")
+        self.preview.grid(row=2, column=0, padx=14, pady=(4, 4), sticky="nsew")
+        self.btn_run, = action_buttons(left, 3, "Bắt đầu chuyển đổi", self.start_conversion_thread)
 
-        self.header_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.header_frame.grid(row=0, column=0, sticky="ew", padx=24, pady=(20, 10))
-
-        self.title_label = ctk.CTkLabel(
-            self.header_frame, text="Image ➔ JPG Converter",
-            font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold")
-        )
-        self.title_label.pack(anchor="w")
-
-        self.subtitle_label = ctk.CTkLabel(
-            self.header_frame, text="Chuyển đổi tất cả định dạng ảnh được hỗ trợ sang JPG với nền trắng tự động.",
-            font=ctk.CTkFont(family="Segoe UI", size=13), text_color="gray60"
-        )
-        self.subtitle_label.pack(anchor="w", pady=(2, 0))
-
-        self.card_frame = ctk.CTkFrame(self, corner_radius=12)
-        self.card_frame.grid(row=1, column=0, sticky="ew", padx=24, pady=10)
-        self.card_frame.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(
-            self.card_frame, text="Thư mục nguồn:", font=ctk.CTkFont(size=13, weight="bold")
-        ).grid(row=0, column=0, padx=(20, 10), pady=(20, 10), sticky="w")
-
-        self.input_entry = ctk.CTkEntry(self.card_frame, placeholder_text="Chọn thư mục chứa ảnh...", height=38, corner_radius=8)
-        self.input_entry.grid(row=0, column=1, padx=10, pady=(20, 10), sticky="ew")
-
-        ctk.CTkButton(
-            self.card_frame, text="Duyệt...", width=90, height=38, corner_radius=8, command=self.browse_input
-        ).grid(row=0, column=2, padx=(10, 20), pady=(20, 10))
-
-        ctk.CTkLabel(
-            self.card_frame, text="Thư mục đích:", font=ctk.CTkFont(size=13, weight="bold")
-        ).grid(row=1, column=0, padx=(20, 10), pady=(10, 20), sticky="w")
-
-        self.output_entry = ctk.CTkEntry(self.card_frame, placeholder_text="Chọn nơi lưu ảnh JPG...", height=38, corner_radius=8)
-        self.output_entry.grid(row=1, column=1, padx=10, pady=(10, 20), sticky="ew")
-
-        ctk.CTkButton(
-            self.card_frame, text="Duyệt...", width=90, height=38, corner_radius=8, command=self.browse_output
-        ).grid(row=1, column=2, padx=(10, 20), pady=(10, 20))
-
-        self.action_frame = ctk.CTkFrame(self.card_frame, fg_color="transparent")
-        self.action_frame.grid(row=2, column=0, columnspan=3, sticky="ew", padx=20, pady=(0, 20))
-        self.action_frame.grid_columnconfigure(0, weight=1)
-
-        self.progress_bar = ctk.CTkProgressBar(self.action_frame, height=10, corner_radius=5)
-        self.progress_bar.set(0)
-        self.progress_bar.grid(row=0, column=0, sticky="ew", padx=(0, 15))
-
-        self.btn_run = ctk.CTkButton(
-            self.action_frame, text="Bắt đầu chuyển đổi",
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
-            height=42, width=180, corner_radius=8,
-            fg_color="#10b981", hover_color="#059669",
-            command=self.start_conversion_thread
-        )
-        self.btn_run.grid(row=0, column=1)
-
-        self.bottom_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.bottom_frame.grid(row=2, column=0, sticky="nsew", padx=24, pady=(10, 20))
-        self.bottom_frame.grid_columnconfigure(0, weight=3)
-        self.bottom_frame.grid_columnconfigure(1, weight=2)
-        self.bottom_frame.grid_rowconfigure(0, weight=1)
-
-        self.log_frame = ctk.CTkFrame(self.bottom_frame, corner_radius=12)
-        self.log_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
-        self.log_frame.grid_rowconfigure(1, weight=1)
-        self.log_frame.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            self.log_frame, text="Nhật ký xử lý (Console Log)", font=ctk.CTkFont(size=12, weight="bold")
-        ).grid(row=0, column=0, sticky="w", padx=15, pady=(10, 5))
-
-        self.log_box = ctk.CTkTextbox(self.log_frame, font=ctk.CTkFont(family="Consolas", size=12), corner_radius=8)
-        self.log_box.grid(row=1, column=0, sticky="nsew", padx=15, pady=(0, 15))
-
-        self.preview_frame = ctk.CTkFrame(self.bottom_frame, corner_radius=12)
-        self.preview_frame.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
-        self.preview_frame.grid_rowconfigure(1, weight=1)
-        self.preview_frame.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            self.preview_frame, text="Xem trước ảnh gần nhất", font=ctk.CTkFont(size=12, weight="bold")
-        ).grid(row=0, column=0, sticky="w", padx=15, pady=(10, 5))
-
-        self.preview_canvas = ctk.CTkLabel(self.preview_frame, text="Chưa có ảnh xem trước", text_color="gray50")
-        self.preview_canvas.grid(row=1, column=0, sticky="nsew", padx=15, pady=(0, 15))
+        self.tiles = TileRow(right, [("total", "Tổng ảnh", None, ""), ("ok", "Thành công", OK_TEXT, ""), ("error", "Lỗi", ERROR_TEXT, "")])
+        self.tiles.grid(row=0, column=0, padx=14, pady=(14, 10), sticky="ew")
+        self.lbl_status, self.progress_bar, self.log_box = progress_log(right, 1, "Chọn thư mục nguồn và thư mục đích để bắt đầu.")
 
     def browse_input(self):
         folder = filedialog.askdirectory()
@@ -116,16 +37,12 @@ class PngToJpgTab(ctk.CTkFrame):
             self.log_message(f"Đã chọn thư mục đầu ra: {folder}")
 
     def log_message(self, message):
-        self.after(0, lambda: (self.log_box.insert("end", f"> {message}\n"), self.log_box.see("end")))
+        self.after(0, self.log_box.add, message)
 
-    def update_preview(self, image_path):
-        try:
-            pil_img = Image.open(image_path).convert("RGB")
-            pil_img.thumbnail((180, 180))
-            self.preview_image_obj = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
-            self.preview_canvas.configure(image=self.preview_image_obj, text="")
-        except Exception:
-            pass
+    def show_progress(self, done, total, ok, error):
+        self.progress_bar.set(done / total if total else 0)
+        self.tiles.set(total=total, ok=ok, error=error)
+        self.lbl_status.configure(text=f"{done:,} / {total:,} ảnh")
 
     def start_conversion_thread(self):
         threading.Thread(target=self.run_conversion, daemon=True).start()
@@ -171,7 +88,7 @@ class PngToJpgTab(ctk.CTkFrame):
             return
 
         self.after(0, lambda: self.btn_run.configure(state="disabled"))
-        self.after(0, lambda: self.progress_bar.set(0))
+        self.after(0, self.show_progress, 0, 0, 0, 0)
         self.log_message("Bắt đầu tiến trình chuyển đổi...")
 
         image_files = self.get_image_files(input_folder)
@@ -194,13 +111,12 @@ class PngToJpgTab(ctk.CTkFrame):
             try:
                 self.convert_to_jpg(source_path, output_path)
                 success_count += 1
-                self.log_message(f"Thành công [{index}/{total_files}]: {file_name} ➔ {jpg_name}")
-                
-                self.after(0, self.update_preview, output_path)
-                self.after(0, self.progress_bar.set, index / total_files)
+                self.log_message(f"Thành công [{index}/{total_files}]: {file_name} → {jpg_name}")
+                self.after(0, self.preview.show, output_path)
             except Exception as e:
                 error_count += 1
                 self.log_message(f"Lỗi [{index}/{total_files}] {file_name}: {e}")
+            self.after(0, self.show_progress, index, total_files, success_count, error_count)
 
         self.log_message(f"Hoàn tất! Thành công: {success_count}/{total_files}, Lỗi: {error_count}")
         self.after(0, lambda: messagebox.showinfo("Hoàn tất", f"Đã chuyển đổi thành công {success_count} file.\nLỗi: {error_count} file."))

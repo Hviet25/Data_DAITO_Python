@@ -112,6 +112,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .c-status { width: 128px; } .c-note { width: 26%; } .c-time { width: 92px; text-align: right !important; }
 .subj { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .subj .warn { color: var(--third); margin-right: 4px; }
+.subj .via { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px;
+             color: var(--accent); background: var(--accent-soft); vertical-align: 1px; }
 .people { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .people .us { color: var(--sent); }
 .tags { margin-left: 6px; color: var(--faint); }
@@ -316,6 +318,12 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .pill { transition: background .2s, color .2s; }
 #syncBtn.spinning .ico { display: inline-block; animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* loading ring: search in the mail content */
+.spinner { flex: none; display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-2);
+           border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.spinner.big { width: 26px; height: 26px; border-width: 3px; }
+.list-loading { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.list-loading.hidden { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* menu / toast */

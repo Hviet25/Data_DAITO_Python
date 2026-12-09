@@ -6,6 +6,8 @@ import threading
 import datetime
 import pandas as pd
 import customtkinter as ctk
+from layout.widgets import (ERROR_TEXT, WARN_TEXT, LogBox, PageSwitch, TileRow, action_buttons, path_field, section,
+                            tool_page)
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
@@ -114,105 +116,46 @@ def iter_folders(root, recursive):
 
 # ---------------------------------------------------------------- UI
 class ImageNameFixerTab(ctk.CTkFrame):
+    LOG_PAGE, NAMES_PAGE = "Nhật ký", "Tên hình chính"
 
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
 
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(3, weight=1)
         self.last_applied = []  # [(original Path, new Path)] for undo
 
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=24, pady=(20, 6))
-        ctk.CTkLabel(header, text="Image Name Fixer",
-                     font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(header,
-                     text="Chuẩn tên: hình chính = MÃ, hình phụ = MÃ_1, MÃ_2, ...  "
-                          "Nhóm nào thiếu hình chính (MÃ_1, MÃ_2, ...) sẽ được dời số: MÃ_1 → MÃ, MÃ_2 → MÃ_1, ...",
-                     font=ctk.CTkFont(family="Segoe UI", size=13), text_color="gray60",
-                     wraplength=900, justify="left").pack(anchor="w", pady=(2, 0))
-
-        card = ctk.CTkFrame(self, corner_radius=12)
-        card.grid(row=1, column=0, sticky="ew", padx=24, pady=8)
-        card.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(card, text="Thư mục hình ảnh:", font=ctk.CTkFont(size=13, weight="bold")
-                     ).grid(row=0, column=0, padx=(20, 10), pady=(18, 8), sticky="w")
-        self.entry_folder = ctk.CTkEntry(card, placeholder_text="Chọn thư mục chứa ảnh...", height=38, corner_radius=8)
-        self.entry_folder.grid(row=0, column=1, padx=10, pady=(18, 8), sticky="ew")
-        ctk.CTkButton(card, text="Duyệt...", width=90, height=38, corner_radius=8,
-                      command=self.browse_folder).grid(row=0, column=2, padx=(10, 20), pady=(18, 8))
-
+        left, right = tool_page(self, "Image Name Fixer",
+                                "Hình chính = MÃ, hình phụ = MÃ_1, MÃ_2... Nhóm thiếu hình chính được dời số: MÃ_1 → MÃ, MÃ_2 → MÃ_1.")
+        left.grid_rowconfigure(4, weight=1)
+        self.entry_folder = path_field(left, 0, "Thư mục hình ảnh", self.browse_folder, "Thư mục chứa ảnh", first=True)
         self.var_recursive = ctk.BooleanVar(value=False)
-        ctk.CTkCheckBox(card, text="Bao gồm thư mục con", variable=self.var_recursive
-                        ).grid(row=1, column=1, padx=10, pady=(0, 8), sticky="w")
+        ctk.CTkCheckBox(left, text="Bao gồm thư mục con", variable=self.var_recursive, checkbox_width=18, checkbox_height=18,
+                        font=("Segoe UI", 12)).grid(row=1, column=0, padx=14, pady=(0, 14), sticky="w")
+        section(left, "Danh sách hình chính").grid(row=2, column=0, padx=14, sticky="ew")
+        self.btn_extract = ctk.CTkButton(left, text="Xuất tên hình chính", height=34, command=lambda: self.run_async(self.do_extract))
+        self.btn_extract.grid(row=3, column=0, padx=14, pady=(4, 0), sticky="ew")
+        self.btn_apply, self.btn_scan, self.btn_undo = action_buttons(
+            left, 5, "Đổi tên", self.confirm_apply, ("Xem trước", lambda: self.run_async(self.do_scan)), ("Hoàn tác", self.confirm_undo))
+        self.btn_undo.configure(state="disabled")
 
-        actions = ctk.CTkFrame(card, fg_color="transparent")
-        actions.grid(row=2, column=0, columnspan=3, sticky="ew", padx=20, pady=(4, 18))
-        btn_font = ctk.CTkFont(family="Segoe UI", size=13, weight="bold")
-        self.btn_scan = ctk.CTkButton(actions, text="1. Quét & Xem trước", height=40, width=170, corner_radius=8,
-                                      font=btn_font, command=lambda: self.run_async(self.do_scan))
-        self.btn_scan.pack(side="left", padx=(0, 10))
-        self.btn_apply = ctk.CTkButton(actions, text="2. Đổi tên", height=40, width=140, corner_radius=8,
-                                       font=btn_font, fg_color="#10b981", hover_color="#059669",
-                                       command=self.confirm_apply)
-        self.btn_apply.pack(side="left", padx=(0, 10))
-        self.btn_undo = ctk.CTkButton(actions, text="Hoàn tác", height=40, width=110, corner_radius=8,
-                                      font=btn_font, fg_color="gray45", hover_color="gray35",
-                                      state="disabled", command=self.confirm_undo)
-        self.btn_undo.pack(side="left", padx=(0, 10))
-        self.btn_extract = ctk.CTkButton(actions, text="Xuất tên hình chính", height=40, width=180, corner_radius=8,
-                                         font=btn_font, fg_color="#6366f1", hover_color="#4f46e5",
-                                         command=lambda: self.run_async(self.do_extract))
-        self.btn_extract.pack(side="right")
+        right.grid_rowconfigure(2, weight=1)
+        self.tiles = TileRow(right, [("images", "Tổng ảnh", None, ""), ("codes", "Số mã", None, ""),
+                                     ("wrong", "Mã sai tên", ERROR_TEXT, ""), ("files", "File cần đổi", WARN_TEXT, "")])
+        self.tiles.grid(row=0, column=0, padx=14, pady=(14, 10), sticky="ew")
 
-        stats = ctk.CTkFrame(self, corner_radius=12)
-        stats.grid(row=2, column=0, sticky="ew", padx=24, pady=6)
-        for i in range(4):
-            stats.grid_columnconfigure(i, weight=1)
-        self.lbl_images = self.stat_box(stats, "Tổng ảnh", 0)
-        self.lbl_codes = self.stat_box(stats, "Số mã (hình chính)", 1)
-        self.lbl_wrong = self.stat_box(stats, "Mã sai tên", 2)
-        self.lbl_files = self.stat_box(stats, "File cần đổi tên", 3)
-
-        bottom = ctk.CTkFrame(self, fg_color="transparent")
-        bottom.grid(row=3, column=0, sticky="nsew", padx=24, pady=(6, 10))
-        bottom.grid_columnconfigure(0, weight=3)
-        bottom.grid_columnconfigure(1, weight=2)
-        bottom.grid_rowconfigure(0, weight=1)
-
-        log_card = ctk.CTkFrame(bottom, corner_radius=12)
-        log_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
-        log_card.grid_columnconfigure(0, weight=1)
-        log_card.grid_rowconfigure(1, weight=1)
-        ctk.CTkLabel(log_card, text="Nhật ký / Xem trước đổi tên:", font=ctk.CTkFont(weight="bold")
-                     ).grid(row=0, column=0, padx=15, pady=(10, 5), sticky="w")
-        self.txt_log = ctk.CTkTextbox(log_card, corner_radius=8, border_width=1, border_color="gray30",
-                                      font=ctk.CTkFont(family="Consolas", size=12))
-        self.txt_log.grid(row=1, column=0, padx=15, pady=(0, 15), sticky="nsew")
-
-        main_card = ctk.CTkFrame(bottom, corner_radius=12)
-        main_card.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-        main_card.grid_columnconfigure(0, weight=1)
-        main_card.grid_rowconfigure(1, weight=1)
-        ctk.CTkLabel(main_card, text="Tên hình chính:", font=ctk.CTkFont(weight="bold")
-                     ).grid(row=0, column=0, padx=15, pady=(10, 5), sticky="w")
-        ctk.CTkButton(main_card, text="Copy", width=70, height=28, corner_radius=6,
-                      command=self.copy_main_names).grid(row=0, column=1, padx=15, pady=(10, 5), sticky="e")
-        self.txt_main = ctk.CTkTextbox(main_card, corner_radius=8, border_width=1, border_color="gray30",
-                                       font=ctk.CTkFont(family="Consolas", size=12))
-        self.txt_main.grid(row=1, column=0, columnspan=2, padx=15, pady=(0, 15), sticky="nsew")
-
+        bar = ctk.CTkFrame(right, fg_color="transparent")
+        bar.grid(row=1, column=0, padx=14, pady=(0, 8), sticky="ew")
+        bar.grid_columnconfigure(1, weight=1)
+        self.switch = PageSwitch(bar)
+        self.switch.grid(row=0, column=0)
+        ctk.CTkButton(bar, text="Copy tên", width=80, height=30, command=self.copy_main_names).grid(row=0, column=2)
+        self.txt_log = LogBox(right, font=("Consolas", 12))
+        self.txt_main = ctk.CTkTextbox(right, height=60, font=("Consolas", 12))
+        for name, box in ((self.LOG_PAGE, self.txt_log), (self.NAMES_PAGE, self.txt_main)):
+            box.grid(row=2, column=0, padx=14, pady=(0, 14), sticky="nsew")
+            self.switch.add(name, box)
+        self.switch.show(self.LOG_PAGE)
 
     # ------------------------------------------------------------ helpers
-    def stat_box(self, parent, title, col):
-        frame = ctk.CTkFrame(parent, fg_color=("gray85", "gray20"), corner_radius=8)
-        frame.grid(row=0, column=col, padx=8, pady=10, sticky="ew")
-        ctk.CTkLabel(frame, text=title, text_color="gray60", font=ctk.CTkFont(size=11)).pack(pady=(6, 0))
-        lbl = ctk.CTkLabel(frame, text="0", font=ctk.CTkFont(size=16, weight="bold"))
-        lbl.pack(pady=(0, 6))
-        return lbl
-
     def browse_folder(self):
         folder = filedialog.askdirectory()
         if folder:
@@ -234,17 +177,14 @@ class ImageNameFixerTab(ctk.CTkFrame):
         self.ui(self._log, text)
 
     def _log(self, text):
-        self.txt_log.insert("end", text + "\n")
-        self.txt_log.see("end")
+        self.txt_log.add(text)
 
     def clear_log(self):
-        self.txt_log.delete("1.0", "end")
+        self.txt_log.clear()
+        self.switch.show(self.LOG_PAGE)
 
     def set_stats(self, images, codes, wrong, files):
-        self.lbl_images.configure(text=str(images))
-        self.lbl_codes.configure(text=str(codes))
-        self.lbl_wrong.configure(text=str(wrong))
-        self.lbl_files.configure(text=str(files))
+        self.tiles.set(images=images, codes=codes, wrong=wrong, files=files)
 
     def set_busy(self, busy):
         state = "disabled" if busy else "normal"
@@ -312,7 +252,7 @@ class ImageNameFixerTab(ctk.CTkFrame):
         if files == 0:
             self.log("Tất cả hình đã đúng chuẩn tên. Không cần đổi gì.")
         else:
-            self.log(f"\n→ {wrong} mã sai tên, {files} file sẽ được đổi. Bấm \"2. Đổi tên\" để thực hiện.")
+            self.log(f"\n→ {wrong} mã sai tên, {files} file sẽ được đổi. Bấm \"Đổi tên\" để thực hiện.")
         self.ui(self.set_stats, images, codes, wrong, files)
 
     # ------------------------------------------------------------ rename
@@ -412,6 +352,7 @@ class ImageNameFixerTab(ctk.CTkFrame):
         def show():
             self.txt_main.delete("1.0", "end")
             self.txt_main.insert("1.0", "\n".join(names))
+            self.switch.show(self.NAMES_PAGE)
         self.ui(show)
 
         if not rows:
@@ -427,7 +368,7 @@ class ImageNameFixerTab(ctk.CTkFrame):
         self.log(f"Đã tìm thấy {len(names)} hình chính.")
         if not_fixed:
             self.log(f"⚠ {not_fixed} mã chưa đúng chuẩn tên (hình chính đang là MÃ_1...). "
-                     f"Tên ở danh sách là tên ĐÚNG; bấm \"2. Đổi tên\" để sửa file.")
+                     f"Tên ở danh sách là tên ĐÚNG; bấm \"Đổi tên\" để sửa file.")
         self.log(f"Đã lưu danh sách: {out.name}")
         self.ui(messagebox.showinfo, "Thành công", f"Đã xuất {len(names)} tên hình chính vào {out.name}")
 

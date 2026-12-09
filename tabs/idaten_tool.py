@@ -30,6 +30,10 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from urllib3.util.retry import Retry
 
+from layout.widgets import (ERROR_TEXT, MUTED, OK_TEXT, SMALL, TILE, WARN_TEXT, PageSwitch, PrimaryButton, TileRow,
+                            action_buttons, caption, code_input, ghost_button, page_header, progress_log, result_panel,
+                            side_panel)
+
 # ----------------------------------------------------------------------
 # Cấu hình
 # ----------------------------------------------------------------------
@@ -50,7 +54,6 @@ PAGE_TIMEOUT = 10            # giây chờ 1 trang (fetch hoặc render)
 RESTOCK_NO_TABLE_GRACE = 2.5 # có tên SP nhưng chưa có bảng: chờ thêm rồi mới kết luận "không có bảng"
 RESTOCK_EMPTY_PAGE = 5       # trang không có tên lẫn bảng sau N giây → mã không tồn tại
 STOCK_FOLDER = "IDATEN_STOCK"
-LOG_MAX_LINES = 3000
 
 # Tài nguyên không cần khi render trang (chặn bằng CDP → trang tải nhanh hơn; URL ảnh vẫn đọc được từ thẻ <img>)
 BLOCKED_RESOURCES = ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp", "*.bmp", "*.svg", "*.ico",
@@ -68,6 +71,18 @@ JAN_RE = re.compile(r"^(?:\d{8}|\d{12,14})$")
 ILLEGAL_EXCEL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 RESTOCK_HEADING = "エリア別次回入荷予定"
 RESTOCK_SOON_LABEL = "入荷予定(1ヶ月以内)"
+
+LOGIN_STATES = {
+    "out": ("Chưa đăng nhập", MUTED),
+    "busy": ("Đang đăng nhập...", WARN_TEXT),
+    "otp": ("Chờ mã OTP", WARN_TEXT),
+    "in": ("Đã đăng nhập", OK_TEXT),
+}
+IMAGE_NAMING = {"JAN": "jan", "発注番号": "shohin_code"}     # nhãn trên giao diện → cách đặt tên ảnh
+# (khoá, tiêu đề, màu, quy tắc) của các ô số liệu "Kiểm tra hết hàng"
+STOCK_TILES = [("out", "欠品", WARN_TEXT, "Không phải ngày, hoặc cách hơn 1 tháng"),
+               ("soon", "1ヶ月以内", OK_TEXT, "Trong 1 tháng, hoặc không có bảng"),
+               ("err", "Lỗi", ERROR_TEXT, "Không đọc được trang, mã không tồn tại")]
 
 IGNORE_KEYWORDS = [
     "注意事項", "グリーン購入法", "VCCI",
@@ -437,13 +452,18 @@ def classify_restock(values, today):
 
 
 def build_stock_result(product, today):
-    """1 kết luận / sản phẩm: khu vực có ngày gần hôm nay nhất quyết định."""
+    """
+    1 kết luận / sản phẩm: khu vực có ngày gần hôm nay nhất quyết định.
+    Trang không có bảng エリア別次回入荷予定 → gộp chung nhóm "trong vòng 1 tháng" (không phải 欠品).
+    """
     rows = [{"no": r.get("no") or "", "area": r.get("area") or "", "values": list(r.get("values") or [])}
             for r in product.get("rows") or []]
-    if not rows:
-        verdict = {"verdict": "欠品", "kind": "no_table", "date": "",
-                   "reason": "Bảng エリア別次回入荷予定 không có dữ liệu" if product.get("tableFound")
-                   else "Không tìm thấy bảng エリア別次回入荷予定"}
+    if not product.get("tableFound"):
+        verdict = {"verdict": RESTOCK_SOON_LABEL, "kind": "no_table", "date": "",
+                   "reason": "Không tìm thấy bảng エリア別次回入荷予定"}
+    elif not rows:
+        verdict = {"verdict": "欠品", "kind": "empty_table", "date": "",
+                   "reason": "Bảng エリア別次回入荷予定 không có dữ liệu"}
     else:
         dated = [(row, cls) for row in rows for cls in [classify_restock(row["values"], today)] if cls["date"]]
         if not dated:
@@ -458,6 +478,11 @@ def build_stock_result(product, today):
             "tableFound": bool(product.get("tableFound")), "rows": rows, "error": "", **verdict}
 
 
+def is_keppin(item):
+    """Mã đã kiểm tra xong và kết luận 欠品 (= các mã được ghi vào file 欠品_….xlsx)."""
+    return item["status"] == "done" and item["result"]["verdict"] == "欠品"
+
+
 def stock_joined_columns(result):
     """Mọi dòng của bảng gom vào 1 hàng: mỗi cột xếp giá trị theo từng dòng (xuống dòng trong ô)."""
     rows = result.get("rows") or []
@@ -468,10 +493,14 @@ def stock_joined_columns(result):
     }
 
 
+def normalize_code(value):
+    return re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", str(value or "")))
+
+
 def parse_stock_list(text):
     items, seen, duplicates = [], set(), 0
     for line in str(text or "").splitlines():
-        value = re.sub(r"[\s\u3000]+", "", unicodedata.normalize("NFKC", line))
+        value = normalize_code(line)
         if not value or header_kind(value):
             continue
         if value in seen:
@@ -542,11 +571,10 @@ def mount_retry(session):
 # Giao diện
 # ----------------------------------------------------------------------
 class IdatenTab(ctk.CTkFrame):
+    LOGIN_PREFIX = ""                     # chữ thêm vào trước trạng thái đăng nhập
+
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
-
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
 
         self.SRGB_PROFILE = ImageCms.createProfile("sRGB")
         self.SRGB_ICC = ImageCms.ImageCmsProfile(self.SRGB_PROFILE).tobytes()
@@ -568,158 +596,151 @@ class IdatenTab(ctk.CTkFrame):
         self.otp_request = None           # {"event", "code"} khi đang chờ người dùng nhập OTP lúc đăng nhập lại
         self.stock_stats = {"start": 0.0, "done": 0}
 
-        self.build_login_card()
-        self.build_io_card()
-
-        self.tabview = ctk.CTkTabview(self, corner_radius=12)
-        self.tabview.grid(row=2, column=0, padx=20, pady=(10, 20), sticky="nsew")
-        self.build_crawl_tab(self.tabview.add("Ảnh & thông số"))
-        self.build_stock_tab(self.tabview.add("Kiểm tra hết hàng"))
-
+        self.build_ui()
         self.update_buttons()
         self.after(100, self.drain_ui)
 
     # ------------------------------------------------------------------
     # Dựng giao diện
     # ------------------------------------------------------------------
-    def build_login_card(self):
-        card = ctk.CTkFrame(self, corner_radius=12)
-        card.grid(row=0, column=0, padx=20, pady=(20, 10), sticky="ew")
-        card.grid_columnconfigure((1, 3), weight=1)
-        bold = ctk.CTkFont(weight="bold")
+    def build_ui(self):
+        """Tab 662 - Daiwabo (tabs/keppinhanbai.py) kế thừa lớp này và thay phần giao diện."""
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(3, weight=1)
 
-        ctk.CTkLabel(card, text="IDATEN ID:", font=bold).grid(row=0, column=0, padx=(15, 5), pady=(15, 8), sticky="w")
-        self.entry_id = ctk.CTkEntry(card, placeholder_text="Nhập ID...", height=36, corner_radius=8)
-        self.entry_id.grid(row=0, column=1, padx=5, pady=(15, 8), sticky="ew")
+        head = page_header(self, "Idaten Tool", "Lấy ảnh, thông số và kiểm tra hết hàng theo 発注番号")
+        head.grid(row=0, column=0, padx=20, pady=(16, 8), sticky="ew")
+        self.build_login_status(head).grid(row=0, column=1, rowspan=2, sticky="e")
 
-        ctk.CTkLabel(card, text="Password:", font=bold).grid(row=0, column=2, padx=(15, 5), pady=(15, 8), sticky="w")
-        self.entry_pass = ctk.CTkEntry(card, placeholder_text="Nhập mật khẩu...", show="*", height=36, corner_radius=8)
-        self.entry_pass.grid(row=0, column=3, padx=5, pady=(15, 8), sticky="ew")
+        self.build_login_form(self, vertical=False).grid(row=1, column=0, padx=20, pady=(0, 8), sticky="ew")
 
-        self.btn_send_credentials = ctk.CTkButton(
-            card, text="1. Gửi ID & Pass", font=bold, height=36, corner_radius=8,
-            fg_color="#1f6aa5", command=self.start_step1_thread)
-        self.btn_send_credentials.grid(row=0, column=4, padx=(10, 15), pady=(15, 8))
+        bar = ctk.CTkFrame(self, fg_color="transparent")
+        bar.grid(row=2, column=0, padx=20, pady=(0, 8), sticky="ew")
+        bar.grid_columnconfigure(1, weight=1)
+        self.switch = PageSwitch(bar)
+        self.switch.grid(row=0, column=0, padx=(0, 16))
+        self.entry_out = ctk.CTkEntry(bar, placeholder_text="Thư mục lưu kết quả...", height=32, corner_radius=8)
+        self.entry_out.grid(row=0, column=1, sticky="ew")
+        ghost_button(bar, "Chọn thư mục", self.browse_output, width=110).grid(row=0, column=2, padx=(8, 0))
 
-        ctk.CTkLabel(card, text="Mã OTP:", font=bold).grid(row=1, column=0, padx=(15, 5), pady=(8, 15), sticky="w")
-        self.entry_otp = ctk.CTkEntry(card, placeholder_text="Nhập mã OTP...", state="disabled", height=36, corner_radius=8)
-        self.entry_otp.grid(row=1, column=1, padx=5, pady=(8, 15), sticky="ew")
+        for name, build in (("Ảnh & thông số", self.build_crawl_page), ("Kiểm tra hết hàng", self.build_stock_page)):
+            page = ctk.CTkFrame(self, fg_color="transparent")
+            page.grid(row=3, column=0, padx=20, pady=(0, 16), sticky="nsew")
+            page.grid_columnconfigure(1, weight=1)
+            page.grid_rowconfigure(0, weight=1)
+            build(page)
+            self.switch.add(name, page)
+        self.switch.show("Ảnh & thông số")
 
-        self.btn_send_otp = ctk.CTkButton(
-            card, text="2. Xác nhận OTP", font=bold, height=36, corner_radius=8,
-            fg_color="#2b8a3e", hover_color="#1b5e20", state="disabled", command=self.start_step2_thread)
-        self.btn_send_otp.grid(row=1, column=2, padx=(10, 5), pady=(8, 15), sticky="ew")
+    # ---------- đăng nhập
+    def build_login_status(self, parent):
+        """Trạng thái đăng nhập + nút mở lại form (form tự ẩn sau khi đăng nhập xong)."""
+        box = ctk.CTkFrame(parent, fg_color="transparent")
+        self.lbl_login = ctk.CTkLabel(box, height=28, corner_radius=14, fg_color=TILE, font=SMALL)
+        self.lbl_login.pack(side="right")
+        self.btn_relogin = ghost_button(box, "Đăng nhập lại", self.toggle_login_form, width=86, height=28, font=SMALL)
+        return box
 
-        self.lbl_login = ctk.CTkLabel(card, text="● Chưa đăng nhập", text_color="gray60", font=bold)
-        self.lbl_login.grid(row=1, column=3, columnspan=2, padx=(10, 15), pady=(8, 15), sticky="e")
+    def build_login_form(self, parent, vertical):
+        """Form ID / Password → OTP: 1 hàng ngang (tab IDATEN) hoặc xếp dọc (panel trái của tab 662)."""
+        form = self.login_form = ctk.CTkFrame(parent, corner_radius=12, **({"fg_color": "transparent"} if vertical else {}))
+        self.entry_id = ctk.CTkEntry(form, placeholder_text="IDATEN ID", height=34, corner_radius=8)
+        self.entry_pass = ctk.CTkEntry(form, placeholder_text="Mật khẩu", show="*", height=34, corner_radius=8)
+        self.btn_send_credentials = PrimaryButton(form, text="1. Gửi ID & Pass", height=34, width=120, font=ctk.CTkFont(size=13),
+                                                  command=self.start_step1_thread)
+        self.entry_otp = ctk.CTkEntry(form, placeholder_text="Mã OTP", height=34, width=90, corner_radius=8)
+        self.btn_send_otp = PrimaryButton(form, text="2. Xác nhận OTP", height=34, width=120, font=ctk.CTkFont(size=13),
+                                          state="disabled", command=self.start_step2_thread)
+        self.entry_otp.configure(state="disabled")
+        self.entry_pass.bind("<Return>", lambda e: self.btn_send_credentials.invoke(), add="+")
+        self.entry_otp.bind("<Return>", lambda e: self.btn_send_otp.invoke(), add="+")
+        widgets = (self.entry_id, self.entry_pass, self.btn_send_credentials, self.entry_otp, self.btn_send_otp)
+        if vertical:
+            form.grid_columnconfigure((0, 1), weight=1, uniform="login")
+            for widget, cell in zip(widgets, ((0, 0, 1), (0, 1, 1), (1, 0, 2), (2, 0, 1), (2, 1, 1))):
+                row, col, span = cell
+                widget.grid(row=row, column=col, columnspan=span, pady=(0, 6), sticky="ew",
+                            padx=0 if span == 2 else (0, 3) if col == 0 else (3, 0))
+        else:
+            form.grid_columnconfigure((0, 1, 3), weight=1)
+            for col, widget in enumerate(widgets):
+                widget.grid(row=0, column=col, pady=12, sticky="ew",
+                            padx=(12 if col == 0 else 4, 12 if col in (2, 4) else 4))
+        self.set_login_state("out")
+        return form
 
-    def build_io_card(self):
-        card = ctk.CTkFrame(self, corner_radius=12)
-        card.grid(row=1, column=0, padx=20, pady=5, sticky="ew")
-        card.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(card, text="Thư mục lưu kết quả:", font=ctk.CTkFont(weight="bold")).grid(
-            row=0, column=0, padx=15, pady=12, sticky="w")
-        self.entry_out = ctk.CTkEntry(card, placeholder_text="Chọn thư mục xuất dữ liệu...", height=36, corner_radius=8)
-        self.entry_out.grid(row=0, column=1, padx=(0, 10), pady=12, sticky="ew")
-        ctk.CTkButton(card, text="Duyệt...", width=90, height=36, corner_radius=8,
-                      command=self.browse_output).grid(row=0, column=2, padx=(0, 15), pady=12)
+    def toggle_login_form(self):
+        if self.login_form.winfo_manager():
+            self.login_form.grid_remove()
+        else:
+            self.login_form.grid()
 
-    def build_crawl_tab(self, tab):
-        tab.grid_columnconfigure(0, weight=1)
-        tab.grid_rowconfigure(5, weight=1)
-        bold = ctk.CTkFont(weight="bold")
+    def set_login_state(self, state):
+        """state: khoá của LOGIN_STATES. Đăng nhập xong thì ẩn form; cần thao tác (OTP, lỗi) thì hiện lại."""
+        text, color = LOGIN_STATES[state]
+        self.lbl_login.configure(text=f"●  {self.LOGIN_PREFIX}{text}", text_color=color)
+        if state == "in":
+            self.login_form.grid_remove()
+            self.btn_relogin.pack(side="right", padx=(0, 8))
+        else:
+            self.btn_relogin.pack_forget()
+            self.login_form.grid()
 
-        ctk.CTkLabel(tab, text="発注番号 (mỗi dòng 1 mã) — hoặc dán 2 cột JAN + 発注番号 từ Excel/Sheets:",
-                     font=bold, anchor="w").grid(row=0, column=0, padx=15, pady=(10, 2), sticky="ew")
-        self.txt_crawl_input = ctk.CTkTextbox(tab, height=90, corner_radius=8, border_width=1, border_color="gray30")
-        self.txt_crawl_input.grid(row=1, column=0, padx=10, pady=(2, 5), sticky="ew")
+    # ---------- 2 trang công việc
+    def build_code_input(self, panel, hint, count):
+        return code_input(panel, "Danh sách mã", hint, count)
 
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.grid(row=2, column=0, padx=10, pady=(0, 4), sticky="ew")
-        ctk.CTkLabel(bar, text="Tên ảnh theo:", font=bold).pack(side="left", padx=(5, 8))
-        self.combo_mode = ctk.CTkComboBox(bar, values=["jan", "shohin_code"], height=34, width=130, corner_radius=8, state="readonly")
-        self.combo_mode.set("jan")
-        self.combo_mode.pack(side="left", padx=(0, 12))
+    def build_run_buttons(self, panel, row, start, reset):
+        """Bắt đầu / Dừng / Làm mới ở cuối panel trái."""
+        return action_buttons(panel, row, "Bắt đầu / Tiếp tục", start, ("Dừng", self.request_stop), ("Làm mới", reset))
+
+    build_progress = staticmethod(progress_log)
+    build_result_panel = staticmethod(result_panel)
+
+    def build_crawl_page(self, page):
+        left = side_panel(page, 250)
+        left.grid(row=0, column=0, sticky="ns")
+        self.txt_crawl_input = self.build_code_input(
+            left, "Mỗi dòng 1 発注番号, hoặc dán 2 cột JAN + 発注番号 từ Excel.",
+            lambda text: f"{len(parse_crawl_list(text)):,} mã")
+        options = ctk.CTkFrame(left, fg_color="transparent")
+        options.grid(row=4, column=0, padx=14, sticky="ew")
+        options.grid_columnconfigure((0, 1), weight=1)
+        caption(options, "Tên ảnh theo").grid(row=0, column=0, sticky="w")
+        self.seg_naming = ctk.CTkSegmentedButton(options, values=list(IMAGE_NAMING), height=28, font=("Meiryo UI", 11))
+        self.seg_naming.set("JAN")
+        self.seg_naming.grid(row=0, column=1, sticky="e")
         self.var_images = ctk.BooleanVar(value=True)
         self.var_spec = ctk.BooleanVar(value=True)
-        ctk.CTkCheckBox(bar, text="Lấy ảnh", variable=self.var_images).pack(side="left", padx=6)
-        ctk.CTkCheckBox(bar, text="Lấy thông số (comment)", variable=self.var_spec).pack(side="left", padx=6)
+        for col, (text, var) in enumerate((("Lấy ảnh", self.var_images), ("Lấy thông số", self.var_spec))):
+            ctk.CTkCheckBox(options, text=text, variable=var, width=90, checkbox_width=18, checkbox_height=18,
+                            font=("Segoe UI", 12)).grid(row=1, column=col, pady=(10, 2), sticky="w")
+        self.btn_crawl_start, self.btn_crawl_stop, self.btn_crawl_reset = self.build_run_buttons(
+            left, 5, self.start_crawl, self.reset_crawl)
 
-        actions = ctk.CTkFrame(tab, fg_color="transparent")
-        actions.grid(row=3, column=0, padx=10, pady=(0, 4), sticky="ew")
-        self.btn_crawl_start = ctk.CTkButton(actions, text="Bắt đầu / Tiếp tục", font=ctk.CTkFont(size=14, weight="bold"),
-                                             height=34, corner_radius=8, fg_color="#1f6aa5", hover_color="#144870",
-                                             command=self.start_crawl)
-        self.btn_crawl_start.pack(side="left", padx=5)
-        self.btn_crawl_stop = ctk.CTkButton(actions, text="Dừng", width=80, height=34, corner_radius=8,
-                                            fg_color="gray40", hover_color="gray25", command=self.request_stop)
-        self.btn_crawl_stop.pack(side="left", padx=5)
-        self.btn_crawl_reset = ctk.CTkButton(actions, text="Làm mới", width=90, height=34, corner_radius=8,
-                                             fg_color="#8a2b2b", hover_color="#5e1b1b", command=self.reset_crawl)
-        self.btn_crawl_reset.pack(side="left", padx=5)
+        right = self.build_result_panel(page)
+        self.crawl_tiles = TileRow(right, [("done", "Xong", OK_TEXT, ""), ("partial", "Thiếu ảnh", WARN_TEXT, ""),
+                                           ("failed", "Lỗi", ERROR_TEXT, ""), ("left", "Chưa chạy", None, "")])
+        self.crawl_tiles.grid(row=0, column=0, padx=14, pady=(14, 8), sticky="ew")
+        self.lbl_crawl, self.bar_crawl, self.txt_log = self.build_progress(
+            right, 1, "Dừng giữa chừng thì bấm Bắt đầu / Tiếp tục để chạy tiếp, chỉ tải lại ảnh lỗi.")
 
-        info = ctk.CTkFrame(tab, fg_color="transparent")
-        info.grid(row=4, column=0, padx=10, pady=(0, 5), sticky="ew")
-        info.grid_columnconfigure(0, weight=1)
-        self.lbl_crawl = ctk.CTkLabel(info, text="Mỗi sản phẩm đọc trang 1 lần, lấy cả ảnh lẫn tên/giá/spec. "
-                                                 "Dừng giữa chừng → bấm Bắt đầu / Tiếp tục để chạy tiếp (chỉ tải lại ảnh lỗi).",
-                                      anchor="w", justify="left", wraplength=700)
-        self.lbl_crawl.grid(row=0, column=0, sticky="ew", padx=5)
-        info.bind("<Configure>", lambda e: self.lbl_crawl.configure(wraplength=max(300, e.width - 20)), add="+")
-        self.bar_crawl = ctk.CTkProgressBar(info, height=10)
-        self.bar_crawl.set(0)
-        self.bar_crawl.grid(row=1, column=0, sticky="ew", padx=5, pady=(4, 0))
+    def build_stock_page(self, page):
+        def count(text):
+            items, duplicates = parse_stock_list(text)
+            return f"{len(items):,} mã" + (f" · bỏ {duplicates:,} mã trùng" if duplicates else "")
 
-        self.txt_log = ctk.CTkTextbox(tab, corner_radius=8, border_width=1, border_color="gray30")
-        self.txt_log.grid(row=5, column=0, padx=10, pady=(5, 10), sticky="nsew")
+        left = side_panel(page, 250)
+        left.grid(row=0, column=0, sticky="ns")
+        self.txt_stock_input = self.build_code_input(left, "Mỗi dòng 1 発注番号 hoặc JAN.", count)
+        self.btn_stock_start, self.btn_stock_stop, self.btn_stock_reset = self.build_run_buttons(
+            left, 4, self.start_stock, self.reset_stock)
 
-    def build_stock_tab(self, tab):
-        tab.grid_columnconfigure(0, weight=1)
-        tab.grid_rowconfigure(4, weight=1)
-        bold = ctk.CTkFont(weight="bold")
-
-        ctk.CTkLabel(tab, text="発注番号 hoặc JAN (mỗi dòng 1 mã):", font=bold, anchor="w").grid(
-            row=0, column=0, padx=15, pady=(10, 2), sticky="ew")
-        self.txt_stock_input = ctk.CTkTextbox(tab, height=90, corner_radius=8, border_width=1, border_color="gray30")
-        self.txt_stock_input.grid(row=1, column=0, padx=10, pady=(2, 5), sticky="ew")
-
-        self.lbl_stock_rule = ctk.CTkLabel(tab, anchor="w", justify="left", text_color="gray60", text="", wraplength=700)
-        self.lbl_stock_rule.grid(row=2, column=0, padx=15, pady=(0, 4), sticky="ew")
-        tab.bind("<Configure>", lambda e: self.lbl_stock_rule.configure(wraplength=max(300, e.width - 40)), add="+")
-        self.refresh_stock_rule()
-
-        bar = ctk.CTkFrame(tab, fg_color="transparent")
-        bar.grid(row=3, column=0, padx=10, pady=(0, 5), sticky="ew")
-        self.btn_stock_start = ctk.CTkButton(bar, text="Bắt đầu / Tiếp tục", font=ctk.CTkFont(size=14, weight="bold"),
-                                             height=34, corner_radius=8, fg_color="#2b8a3e", hover_color="#1b5e20",
-                                             command=self.start_stock)
-        self.btn_stock_start.pack(side="left", padx=5)
-        self.btn_stock_stop = ctk.CTkButton(bar, text="Dừng", width=80, height=34, corner_radius=8,
-                                            fg_color="gray40", hover_color="gray25", command=self.request_stop)
-        self.btn_stock_stop.pack(side="left", padx=5)
-        self.btn_stock_reset = ctk.CTkButton(bar, text="Làm mới", width=90, height=34, corner_radius=8,
-                                             fg_color="#8a2b2b", hover_color="#5e1b1b", command=self.reset_stock)
-        self.btn_stock_reset.pack(side="left", padx=5)
-        self.lbl_stock_counts = ctk.CTkLabel(bar, text="欠品: 0   |   1ヶ月以内: 0   |   Lỗi: 0", font=bold)
-        self.lbl_stock_counts.pack(side="left", padx=15)
-
-        self.txt_stock_log = ctk.CTkTextbox(tab, corner_radius=8, border_width=1, border_color="gray30")
-        self.txt_stock_log.grid(row=4, column=0, padx=10, pady=(0, 5), sticky="nsew")
-
-        info = ctk.CTkFrame(tab, fg_color="transparent")
-        info.grid(row=5, column=0, padx=10, pady=(0, 10), sticky="ew")
-        info.grid_columnconfigure(0, weight=1)
-        self.lbl_stock = ctk.CTkLabel(info, text="Chưa có danh sách.", anchor="w")
-        self.lbl_stock.grid(row=0, column=0, sticky="ew", padx=5)
-        self.bar_stock = ctk.CTkProgressBar(info, height=10)
-        self.bar_stock.set(0)
-        self.bar_stock.grid(row=1, column=0, sticky="ew", padx=5, pady=(4, 0))
-
-    def refresh_stock_rule(self):
-        self.lbl_stock_rule.configure(text=(
-            f"Hôm nay {date.today():%Y/%m/%d} · không có bảng / không phải ngày / cách hôm nay hơn 1 tháng → 欠品 · "
-            f"trong vòng 1 tháng → {RESTOCK_SOON_LABEL} (file riêng) · "
-            f"lưu ở <thư mục kết quả>\\{STOCK_FOLDER}"))
+        right = self.build_result_panel(page)
+        self.stock_tiles = TileRow(right, STOCK_TILES)
+        self.stock_tiles.grid(row=0, column=0, padx=14, pady=(14, 8), sticky="ew")
+        self.lbl_stock, self.bar_stock, self.txt_stock_log = self.build_progress(
+            right, 1, f"Kết quả lưu ở thư mục con {STOCK_FOLDER}, mỗi nhóm 1 file Excel.")
 
     # ------------------------------------------------------------------
     # Tiện ích UI (mọi thay đổi giao diện từ luồng chạy nền đều đi qua post())
@@ -741,11 +762,7 @@ class IdatenTab(ctk.CTkFrame):
 
     @staticmethod
     def append_line(box, text):
-        box.insert("end", text + "\n")
-        lines = int(box.index("end-1c").split(".")[0])
-        if lines > LOG_MAX_LINES:
-            box.delete("1.0", f"{lines - LOG_MAX_LINES}.0")
-        box.see("end")
+        box.add(text)
 
     def log(self, text):
         self.post(self.append_line, self.txt_log, text)
@@ -861,9 +878,6 @@ class IdatenTab(ctk.CTkFrame):
             except Exception:
                 pass
 
-    def set_login_state(self, text, color):
-        self.lbl_login.configure(text=text, text_color=color)
-
     def start_step1_thread(self):
         if self.running:
             messagebox.showerror("Lỗi", "Hãy dừng tác vụ đang chạy trước khi đăng nhập lại.")
@@ -877,7 +891,7 @@ class IdatenTab(ctk.CTkFrame):
         # Giữ trong bộ nhớ (không ghi ra file) để tự đăng nhập lại khi IDATEN time out giữa chừng
         self.credentials = (user_id, user_pass)
         self.update_buttons()
-        self.set_login_state("● Đang đăng nhập...", "#d4a017")
+        self.set_login_state("busy")
         self.btn_send_credentials.configure(state="disabled", text="Đang gửi...")
         self.btn_send_otp.configure(state="disabled", text="2. Xác nhận OTP")
         threading.Thread(target=self.run_step1, args=(user_id, user_pass), daemon=True).start()
@@ -902,7 +916,7 @@ class IdatenTab(ctk.CTkFrame):
                 self.entry_otp.delete(0, "end")
                 self.btn_send_otp.configure(state="normal")
                 self.btn_send_credentials.configure(text="Đã gửi ID & Pass")
-                self.set_login_state("● Chờ mã OTP", "#d4a017")
+                self.set_login_state("otp")
             self.post(ok)
 
         except Exception as e:
@@ -912,7 +926,7 @@ class IdatenTab(ctk.CTkFrame):
             def fail():
                 self.append_line(self.txt_log, f"Lỗi Bước 1: {err}")
                 self.btn_send_credentials.configure(state="normal", text="1. Gửi ID & Pass")
-                self.set_login_state("● Chưa đăng nhập", "gray60")
+                self.set_login_state("out")
                 messagebox.showerror("Lỗi", f"Không thể hoàn tất bước nhập ID/Pass: {err}")
             self.post(fail)
 
@@ -951,7 +965,7 @@ class IdatenTab(ctk.CTkFrame):
                 self.btn_send_otp.configure(text="Đã xác nhận OTP")
                 self.entry_otp.configure(state="disabled")
                 self.btn_send_credentials.configure(state="normal", text="Đăng nhập lại")
-                self.set_login_state("● Đã đăng nhập", "#2b8a3e")
+                self.set_login_state("in")
                 self.update_buttons()
             self.post(ok)
 
@@ -1143,8 +1157,8 @@ class IdatenTab(ctk.CTkFrame):
         def prompt():
             self.entry_otp.configure(state="normal")
             self.entry_otp.delete(0, "end")
-            self.btn_send_otp.configure(state="normal", text="2. Xác nhận OTP (chạy tiếp)")
-            self.set_login_state("● Cần mã OTP để chạy tiếp", "#d4a017")
+            self.btn_send_otp.configure(state="normal", text="2. OTP & chạy tiếp")
+            self.set_login_state("otp")
             self.bell()
             messagebox.showinfo("IDATEN cần OTP",
                                 "Phiên IDATEN hết hạn, tool đã tự nhập ID/Password.\n"
@@ -1165,7 +1179,7 @@ class IdatenTab(ctk.CTkFrame):
             def done():
                 self.entry_otp.configure(state="disabled")
                 self.btn_send_otp.configure(state="disabled", text="Đã xác nhận OTP")
-                self.set_login_state("● Đã đăng nhập", "#2b8a3e")
+                self.set_login_state("in")
             self.post(done)
 
     def get_page(self, url):
@@ -1426,7 +1440,8 @@ class IdatenTab(ctk.CTkFrame):
             return
         self.crawl_job = None
         self.product_mode = "unknown"
-        self.txt_log.delete("1.0", "end")
+        self.txt_log.clear()
+        self.crawl_tiles.clear()
         self.bar_crawl.set(0)
         self.lbl_crawl.configure(text="Đã xoá kết quả. Bấm Bắt đầu để đọc lại danh sách mã.")
 
@@ -1434,7 +1449,7 @@ class IdatenTab(ctk.CTkFrame):
         output_dir = self.check_ready()
         if not output_dir:
             return
-        options = {"naming": self.combo_mode.get(), "images": bool(self.var_images.get()), "spec": bool(self.var_spec.get())}
+        options = {"naming": IMAGE_NAMING[self.seg_naming.get()], "images": bool(self.var_images.get()), "spec": bool(self.var_spec.get())}
         if not options["images"] and not options["spec"]:
             messagebox.showerror("Lỗi", "Hãy chọn ít nhất Lấy ảnh hoặc Lấy thông số.")
             return
@@ -1497,10 +1512,9 @@ class IdatenTab(ctk.CTkFrame):
         failed = sum(it["status"] in ("failed", "invalid") for it in items)
         left = sum(it["status"] in ("pending", "running") for it in items)
         mode = {"fetch": "đọc nhanh (fetch)", "frame": "render trang"}.get(self.product_mode, "")
-        text = f"{total} mã | xong {done} | thiếu ảnh {partial} | lỗi {failed} | chưa chạy {left}"
-        text += f" | cách đọc: {mode}" if mode else ""
-        text += f" · {current}" if current else ""
+        text = " · ".join(x for x in (f"{total:,} mã", current, f"cách đọc: {mode}" if mode else "") if x)
         self.post(lambda: self.lbl_crawl.configure(text=text))
+        self.post(lambda: self.crawl_tiles.set(done=done, partial=partial, failed=failed, left=left))
         self.post(self.bar_crawl.set, (total - left) / total if total else 0)
 
     def run_crawl(self, job, output_dir):
@@ -1778,16 +1792,19 @@ class IdatenTab(ctk.CTkFrame):
             return
         self.stock_job = None
         self.restock_mode = "unknown"
-        self.txt_stock_log.delete("1.0", "end")
+        self.txt_stock_log.clear()
         self.bar_stock.set(0)
         self.lbl_stock.configure(text="Đã xoá kết quả. Bấm Bắt đầu để đọc lại danh sách.")
-        self.lbl_stock_counts.configure(text="欠品: 0   |   1ヶ月以内: 0   |   Lỗi: 0")
+        self.stock_tiles.clear()
 
     def start_stock(self):
         output_dir = self.check_ready()
         if not output_dir:
             return
-        text = self.txt_stock_input.get("1.0", "end")
+        self.launch_stock(self.txt_stock_input.get("1.0", "end"), output_dir)
+
+    def launch_stock(self, text, output_dir):
+        """Chạy danh sách mã (mỗi dòng 1 mã); cùng danh sách với lần trước → chạy tiếp phần còn lại."""
         if self.stock_job is None or self.stock_job["source"] != text:
             items, duplicates = parse_stock_list(text)
             if not items:
@@ -1796,7 +1813,6 @@ class IdatenTab(ctk.CTkFrame):
             self.stock_job = {"source": text, "items": items}
             self.append_line(self.txt_stock_log, f"Danh sách mới: {len(items)} mã"
                                                  f"{f', đã bỏ {duplicates} mã trùng' if duplicates else ''}.")
-        self.refresh_stock_rule()
         self.stop_event.clear()
         self.set_running("stock")
         threading.Thread(target=self.run_stock, args=(self.stock_job, output_dir), daemon=True).start()
@@ -1818,28 +1834,29 @@ class IdatenTab(ctk.CTkFrame):
             if it["status"] in ("failed", "invalid"):
                 err += 1
             elif it["status"] == "done":
-                if it["result"]["kind"] == "within_month":
-                    soon += 1
-                else:
+                if is_keppin(it):
                     out += 1
-        self.lbl_stock_counts.configure(text=f"欠品: {out}   |   1ヶ月以内: {soon}   |   Lỗi: {err}")
+                else:
+                    soon += 1
+        self.stock_tiles.set(out=out, soon=soon, err=err)
         self.bar_stock.set(finished / total if total else 0)
         speed = ""
         done = self.stock_stats["done"]
         if self.running == "stock" and done:
             per_min = done * 60 / max(1.0, time.time() - self.stock_stats["start"])
             left = (total - finished) / per_min
-            speed = f" | ~{per_min:.0f} mã/phút, còn ~" + (f"{int(left // 60)} giờ {round(left % 60)} phút" if left >= 60
+            speed = f" · ~{per_min:.0f} mã/phút, còn ~" + (f"{int(left // 60)} giờ {round(left % 60)} phút" if left >= 60
                                                             else f"{max(1, round(left))} phút")
         mode = {"fetch": "đọc nhanh (fetch)", "frame": "render trang"}.get(self.restock_mode, "")
-        self.lbl_stock.configure(text=f"{'ĐANG CHẠY · ' if self.running == 'stock' else ''}{total} mã | đã kiểm tra {finished}"
-                                      f" | còn {total - finished}{speed}{f' | cách đọc: {mode}' if mode else ''}")
+        self.lbl_stock.configure(text=f"{'Đang chạy · ' if self.running == 'stock' else ''}đã kiểm tra {finished:,} / {total:,} mã"
+                                      f"{speed}{f' · cách đọc: {mode}' if mode else ''}")
         if self.running == "stock":
             self.after(500, self.stock_tick)
 
     def run_stock(self, job, output_dir):
         self.recover_streak = 0           # lượt chạy mới (vd. sau khi đăng nhập lại) bắt đầu đếm lại
-        todo = [it for it in job["items"] if self.stock_needs_work(it)]
+        # Mã lỗi thử lại sau cùng: nhiều mã không tồn tại liền nhau không chặn các mã chưa kiểm tra
+        todo = sorted((it for it in job["items"] if self.stock_needs_work(it)), key=lambda it: it["status"] == "failed")
         total = len(job["items"])
         position = {id(it): i for i, it in enumerate(job["items"], start=1)}
         self.stock_stats = {"start": time.time(), "done": 0}
@@ -1920,7 +1937,11 @@ class IdatenTab(ctk.CTkFrame):
                 self.append_line(box, f"Còn {left} mã lỗi, bấm Bắt đầu / Tiếp tục để thử lại.")
             else:
                 self.append_line(box, "Đã kiểm tra xong toàn bộ danh sách.")
+            self.on_stock_finished(job)
         self.post(finish)
+
+    def on_stock_finished(self, job):
+        """Gọi trên luồng giao diện sau mỗi lượt kiểm tra (xong / dừng / lỗi). Tab 662 - Daiwabo dùng để xuất EDI."""
 
     def fetch_restock(self, code):
         """
@@ -2012,7 +2033,7 @@ class IdatenTab(ctk.CTkFrame):
                 cols = stock_joined_columns(r)
                 line = [item["input"], r["name"], cols["no"], cols["area"], cols["values"],
                         r["verdict"], r["reason"], checked, r["url"]]
-                (soon_rows if r["kind"] == "within_month" else out_rows).append(line)
+                (out_rows if is_keppin(item) else soon_rows).append(line)
             else:
                 error_rows.append([item["input"], r.get("name", ""), "", "", "", "エラー",
                                    r.get("error") or "Không đọc được", checked, r.get("url", "")])

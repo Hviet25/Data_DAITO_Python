@@ -31,6 +31,7 @@ from urllib.parse import urlencode
 import customtkinter as ctk
 from tksheet import Sheet
 
+from layout.widgets import TILE, PrimaryButton, WrapLabel, ghost_button, page_header, shorten
 from tabs.sc_order_search import (GREEN, MUTED, RED, TABLE_COLORS, DbSettingsDialog, cell_text, code_key,
                                   connect, connection_settings, friendly_error, load_config, parse_codes,
                                   pymysql, select_in)
@@ -195,21 +196,16 @@ class ScSupplierCountTab(ctk.CTkFrame):
 
     # ---------- layout
     def _build_header(self):
-        head = ctk.CTkFrame(self, fg_color="transparent")
-        head.grid(row=0, column=0, columnspan=2, padx=20, pady=(18, 10), sticky="ew")
-        head.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(head, text="仕入先別", font=ctk.CTkFont(size=20, weight="bold")).grid(row=0, column=0, sticky="w")
-        ctk.CTkLabel(head, text=f"edi  •  đếm 仕入先 theo 発注番号  •  直送 / 南港  •  bỏ qua {EXCLUDED_SUPPLIER}",
-                     font=("Segoe UI", 11), text_color=MUTED).grid(row=1, column=0, sticky="w")
+        head = page_header(self, "仕入先別", f"edi  •  đếm 仕入先 theo 発注番号  •  直送 / 南港  •  bỏ qua {EXCLUDED_SUPPLIER}")
+        head.grid(row=0, column=0, columnspan=2, padx=20, pady=(16, 10), sticky="ew")
         self.conn_label = ctk.CTkLabel(head, text="", height=28, corner_radius=14, font=("Segoe UI", 11),
-                                       fg_color=("#EEF1F5", "#2A2E33"))
+                                       fg_color=TILE)
         self.conn_label.grid(row=0, column=1, rowspan=2, padx=10)
-        ctk.CTkButton(head, text="⚙  Cài đặt DB", width=110, height=32, fg_color="transparent", border_width=1,
-                      text_color=("gray15", "gray90"), command=self.open_settings).grid(row=0, column=2, rowspan=2)
+        ghost_button(head, "Cài đặt DB", self.open_settings, width=100).grid(row=0, column=2, rowspan=2)
 
     def _build_input_panel(self):
         panel = ctk.CTkFrame(self, corner_radius=12, width=184)
-        panel.grid(row=1, column=0, padx=(20, 6), pady=(0, 10), sticky="ns")
+        panel.grid(row=1, column=0, padx=(20, 6), pady=(0, 16), sticky="ns")
         panel.grid_rowconfigure(2, weight=1)
         panel.grid_columnconfigure(0, weight=1)
 
@@ -226,18 +222,16 @@ class ScSupplierCountTab(ctk.CTkFrame):
         self.code_count = ctk.CTkLabel(panel, text="", font=("Segoe UI", 11), text_color=MUTED, justify="left")
         self.code_count.grid(row=3, column=0, padx=14, pady=(6, 8), sticky="w")
 
-        self.btn_search = ctk.CTkButton(panel, text="Tìm kiếm", height=40, font=ctk.CTkFont(size=14, weight="bold"),
-                                        fg_color="#2b8a3e", hover_color="#1b5e20", command=self.search)
+        self.btn_search = PrimaryButton(panel, text="Tìm kiếm", height=40, font=ctk.CTkFont(size=14, weight="bold"), command=self.search)
         self.btn_search.grid(row=4, column=0, padx=14, sticky="ew")
-        ctk.CTkButton(panel, text="Xóa hết", height=30, fg_color="transparent", border_width=1,
-                      text_color=("gray15", "gray90"), command=self.clear).grid(row=5, column=0, padx=14, pady=(8, 0), sticky="ew")
+        ghost_button(panel, "Xóa hết", self.clear).grid(row=5, column=0, padx=14, pady=(8, 0), sticky="ew")
 
         self.status = ctk.CTkLabel(panel, text="", wraplength=156, justify="left", font=("Segoe UI", 11))
         self.status.grid(row=6, column=0, padx=14, pady=(8, 14), sticky="w")
 
     def _build_result_panel(self):
         panel = self.result_panel = ctk.CTkFrame(self, corner_radius=12)
-        panel.grid(row=1, column=1, padx=(6, 20), pady=(0, 10), sticky="nsew")
+        panel.grid(row=1, column=1, padx=(6, 20), pady=(0, 16), sticky="nsew")
         panel.grid_columnconfigure(0, weight=1)
         panel.grid_rowconfigure(2, weight=1)
 
@@ -247,7 +241,7 @@ class ScSupplierCountTab(ctk.CTkFrame):
         for i, (key, caption) in enumerate([("input", "Mã đã nhập"), (DIRECT, f"仕入先 {DIRECT}"),
                                             (NANKO, f"仕入先 {NANKO}"), ("missing", "Không thấy")]):
             tiles.grid_columnconfigure(i, weight=1, uniform="tile")
-            tile = ctk.CTkFrame(tiles, corner_radius=10, fg_color=("#F3F5F8", "#24272B"))
+            tile = ctk.CTkFrame(tiles, corner_radius=10, fg_color=TILE)
             tile.grid(row=0, column=i, padx=(0 if i == 0 else 4, 0 if i == 3 else 4), sticky="ew")
             ctk.CTkLabel(tile, text=caption, font=("Segoe UI", 11), text_color=MUTED).pack(anchor="w", padx=12, pady=(8, 0))
             value = ctk.CTkLabel(tile, text="–", font=ctk.CTkFont(size=20, weight="bold"))
@@ -278,10 +272,10 @@ class ScSupplierCountTab(ctk.CTkFrame):
         for seq in ("<ButtonPress-1>", "<MouseWheel>"):
             self.sheet.MT.bind(seq, lambda e: self.close_codes_popup(), add="+")
 
-        ctk.CTkLabel(panel, text=f"Bấm {HRNB_BUTTON} để mở form HRNB (chỉ điền khi đã đăng nhập, không tự lưu); "
+        WrapLabel(panel, text=f"Bấm {HRNB_BUTTON} để mở form HRNB (chỉ điền khi đã đăng nhập, không tự lưu); "
                                  f"từ {FILE_FROM} mã hoặc {EXCLUDED_SUPPLIER}: tự xử lý.  "
                                  "Double-click ô 発注番号 để quét chọn / copy tự do.",
-                     font=("Segoe UI", 10), text_color=MUTED).grid(row=3, column=0, padx=14, pady=(0, 10), sticky="w")
+                     font=("Segoe UI", 10), height=16).grid(row=3, column=0, padx=14, pady=(0, 10), sticky="ew")
 
         self.empty = ctk.CTkLabel(panel, text="", font=("Segoe UI", 12), text_color=MUTED)
 
@@ -347,7 +341,7 @@ class ScSupplierCountTab(ctk.CTkFrame):
         if pymysql is None:
             text, color = "  ● Thiếu PyMySQL - chạy setup.bat  ", RED
         elif cfg.get("host") and cfg.get("user"):
-            text, color = f"  ● {cfg['user']} @ {cfg['host']}:{cfg.get('port', 3306)}  ", GREEN
+            text, color = f"  ● {cfg['user']} @ {shorten(cfg['host'], 30)}  ", GREEN
         else:
             text, color = "  ● Chưa cấu hình database  ", MUTED
         self.conn_label.configure(text=text, text_color=color)

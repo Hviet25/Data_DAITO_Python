@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 import pandas as pd
 import customtkinter as ctk
+from layout.widgets import OK_TEXT, TileRow, WrapLabel, action_buttons, path_field, progress_log, tool_page
 from tkinter import filedialog, messagebox
 
 HEADERS = {
@@ -116,62 +117,19 @@ class RakutenTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
 
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
         self.stop_flag = False
+        left, right = tool_page(self, "Rakuten URL", "Tìm URL và tên sản phẩm Rakuten theo cột product_jan.")
+        left.grid_rowconfigure(3, weight=1)
+        self.entry_input = path_field(left, 0, "File input", self.browse_input, ".xlsx, .xls, .csv", first=True)
+        self.entry_output = path_field(left, 1, "File output", self.browse_output, "Nơi lưu kết quả")
+        WrapLabel(left, text="File input cần có cột product_jan. File output giữ nguyên các cột cũ và thêm productUrlPC, productName."
+                  ).grid(row=2, column=0, padx=14, sticky="ew")
+        self.btn_start, self.btn_stop = action_buttons(left, 4, "Bắt đầu xử lý", self.start_thread, ("Dừng", self.stop))
+        self.btn_stop.configure(state="disabled")
 
-        self.io_card = ctk.CTkFrame(self, corner_radius=12)
-        self.io_card.grid(row=0, column=0, padx=20, pady=(20, 10), sticky="ew")
-        self.io_card.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(self.io_card, text="File Input:", font=ctk.CTkFont(weight="bold")
-                     ).grid(row=0, column=0, padx=15, pady=(15, 8), sticky="w")
-        self.entry_input = ctk.CTkEntry(
-            self.io_card, placeholder_text="Chọn file dữ liệu đầu vào có cột 'product_jan' (.xlsx, .xls, .csv)...",
-            height=36, corner_radius=8)
-        self.entry_input.grid(row=0, column=1, padx=(0, 10), pady=(15, 8), sticky="ew")
-        self.btn_browse_input = ctk.CTkButton(self.io_card, text="Duyệt...", width=90, height=36, corner_radius=8,
-                                              command=self.browse_input)
-        self.btn_browse_input.grid(row=0, column=2, padx=(0, 15), pady=(15, 8))
-
-        ctk.CTkLabel(self.io_card, text="File Output:", font=ctk.CTkFont(weight="bold")
-                     ).grid(row=1, column=0, padx=15, pady=(8, 15), sticky="w")
-        self.entry_output = ctk.CTkEntry(self.io_card, placeholder_text="Chọn đường dẫn và vị trí lưu file kết quả...",
-                                         height=36, corner_radius=8)
-        self.entry_output.grid(row=1, column=1, padx=(0, 10), pady=(8, 15), sticky="ew")
-        self.btn_browse_output = ctk.CTkButton(self.io_card, text="Duyệt...", width=90, height=36, corner_radius=8,
-                                               command=self.browse_output)
-        self.btn_browse_output.grid(row=1, column=2, padx=(0, 15), pady=(8, 15))
-
-        self.action_card = ctk.CTkFrame(self, corner_radius=12)
-        self.action_card.grid(row=1, column=0, padx=20, pady=(10, 20), sticky="nsew")
-        self.action_card.grid_columnconfigure(0, weight=1)
-        self.action_card.grid_rowconfigure(2, weight=1)
-
-        bar = ctk.CTkFrame(self.action_card, fg_color="transparent")
-        bar.grid(row=0, column=0, padx=15, pady=(15, 8), sticky="ew")
-        bar.grid_columnconfigure(0, weight=1)
-        self.btn_start = ctk.CTkButton(bar, text="Bắt Đầu Xử Lý", font=ctk.CTkFont(size=14, weight="bold"),
-                                       height=42, corner_radius=8, fg_color="#2b8a3e", hover_color="#1b5e20",
-                                       command=self.start_thread)
-        self.btn_start.grid(row=0, column=0, sticky="ew")
-        self.btn_stop = ctk.CTkButton(bar, text="■ Dừng", width=100, height=42, corner_radius=8,
-                                      font=ctk.CTkFont(size=14, weight="bold"), fg_color="gray45",
-                                      hover_color="gray35", state="disabled", command=self.stop)
-        self.btn_stop.grid(row=0, column=1, padx=(10, 0))
-
-        prog = ctk.CTkFrame(self.action_card, fg_color="transparent")
-        prog.grid(row=1, column=0, padx=15, pady=(0, 8), sticky="ew")
-        prog.grid_columnconfigure(0, weight=1)
-        self.progress = ctk.CTkProgressBar(prog, height=10)
-        self.progress.set(0)
-        self.progress.grid(row=0, column=0, sticky="ew")
-        self.lbl_progress = ctk.CTkLabel(prog, text="", text_color=("gray45", "gray60"), width=220, anchor="e")
-        self.lbl_progress.grid(row=0, column=1, padx=(10, 0))
-
-        self.log_box = ctk.CTkTextbox(self.action_card, corner_radius=8, border_width=1, border_color="gray30")
-        self.log_box.grid(row=2, column=0, padx=15, pady=(0, 15), sticky="nsew")
-
+        self.tiles = TileRow(right, [("total", "JAN cần kiểm tra", None, ""), ("done", "Đã kiểm tra", None, ""), ("ok", "Có URL", OK_TEXT, "")])
+        self.tiles.grid(row=0, column=0, padx=14, pady=(14, 10), sticky="ew")
+        self.lbl_progress, self.progress, self.log_box = progress_log(right, 1, "Chọn file input và nơi lưu output để bắt đầu.")
 
     def browse_input(self):
         filename = filedialog.askopenfilename(
@@ -180,7 +138,7 @@ class RakutenTab(ctk.CTkFrame):
         if filename:
             self.entry_input.delete(0, "end")
             self.entry_input.insert(0, filename)
-            self.log_box.delete("1.0", "end")
+            self.log_box.clear()
 
     def browse_output(self):
         filename = filedialog.asksaveasfilename(
@@ -191,11 +149,12 @@ class RakutenTab(ctk.CTkFrame):
             self.entry_output.insert(0, filename)
 
     def log(self, message):
-        self.after(0, lambda: (self.log_box.insert("end", message + "\n"), self.log_box.see("end")))
+        self.after(0, self.log_box.add, message)
 
     def set_progress(self, done, total, ok):
         self.progress.set(done / total if total else 0)
-        self.lbl_progress.configure(text=f"{done}/{total}  |  Có URL: {ok}")
+        self.tiles.set(total=total, done=done, ok=ok)
+        self.lbl_progress.configure(text=f"{done:,} / {total:,} JAN")
 
     def stop(self):
         self.stop_flag = True
@@ -211,7 +170,7 @@ class RakutenTab(ctk.CTkFrame):
         self.stop_flag = False
         self.btn_start.configure(state="disabled", text="Đang xử lý...")
         self.btn_stop.configure(state="normal")
-        self.log_box.delete("1.0", "end")
+        self.log_box.clear()
         self.set_progress(0, 0, 0)
         threading.Thread(target=self.process_data, args=(input_path, output_path), daemon=True).start()
 
@@ -292,5 +251,5 @@ class RakutenTab(ctk.CTkFrame):
             self.after(0, lambda err=e: messagebox.showerror("Lỗi hệ thống", str(err)))
 
         finally:
-            self.after(0, lambda: (self.btn_start.configure(state="normal", text="Bắt Đầu Xử Lý"),
+            self.after(0, lambda: (self.btn_start.configure(state="normal", text="Bắt đầu xử lý"),
                                    self.btn_stop.configure(state="disabled")))

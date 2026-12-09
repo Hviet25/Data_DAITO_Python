@@ -187,6 +187,10 @@
       filter_note: 'メモで絞り込み', filter_by_values: '値で絞り込み', f_select_all: 'すべて選択', f_clear: 'クリア', f_search: '値を検索',
       f_empty: '（空白）', f_ok: 'OK', f_reset: 'フィルタを解除', f_none: '該当する値はありません', f_count: '{n} / {m} 件選択',
       note_filtered: 'メモで絞り込み中', col_box: 'ラベル', ename_tip: '本文の English name', note_edit: 'クリックして編集（リンクは 1 クリックで開きます）',
+      search_mail: '件名・送受信者・メモ・本文（コードなど）を検索（/）',
+      search_tip: 'Gmail と同じ検索: 本文に書かれたコードも見つかります。\n使える演算子: from: to: subject: has:attachment filename: "完全一致" -除外 OR before: after:\nEnter ですぐ検索',
+      ms_loading: '⌕ 本文を検索中…', ms_found: '本文で {n} 件', ms_more: '本文で {n} 件以上（条件を絞ってください）', ms_fail: '本文の検索に失敗: {e}',
+      ms_wait: '本文を検索しています…', via_mail: '本文', via_tip: '本文に一致（Gmail 検索）', err_E_SEARCH: 'Gmail で検索できませんでした: {d}',
     },
     en: {
       settings: 'Settings', boxes_title: 'Watched mailboxes',
@@ -202,6 +206,10 @@
       filter_note: 'Filter notes', filter_by_values: 'Filter by values', f_select_all: 'Select all', f_clear: 'Clear', f_search: 'Search values',
       f_empty: '(Blanks)', f_ok: 'OK', f_reset: 'Remove filter', f_none: 'No matching values', f_count: '{n} of {m} selected',
       note_filtered: 'notes filtered', col_box: 'Label', ename_tip: 'English name in the mail', note_edit: 'Click to edit (links open with one click)',
+      search_mail: 'Search subject, people, notes, mail content (codes…)  ( / )',
+      search_tip: 'Works like the Gmail search box: a code written in a mail is found too.\nOperators: from: to: subject: has:attachment filename: "exact phrase" -exclude OR before: after:\nEnter searches at once',
+      ms_loading: '⌕ searching mail content…', ms_found: '{n} found in mail content', ms_more: '{n}+ found in mail content (narrow the search)', ms_fail: 'mail content search failed: {e}',
+      ms_wait: 'Searching the mail content…', via_mail: 'in mail', via_tip: 'Found in the mail content (Gmail search)', err_E_SEARCH: 'Gmail could not search: {d}',
     },
     vi: {
       settings: 'Cài đặt', boxes_title: 'Hộp thư theo dõi',
@@ -217,6 +225,10 @@
       filter_note: 'Lọc ghi chú', filter_by_values: 'Lọc theo giá trị', f_select_all: 'Chọn tất cả', f_clear: 'Xóa', f_search: 'Tìm giá trị',
       f_empty: '(Trống)', f_ok: 'OK', f_reset: 'Bỏ lọc', f_none: 'Không có giá trị phù hợp', f_count: 'Đã chọn {n} / {m}',
       note_filtered: 'đang lọc ghi chú', col_box: 'Nhãn', ename_tip: 'English name trong mail', note_edit: 'Bấm để sửa (bấm vào link để mở ngay)',
+      search_mail: 'Tìm tiêu đề, người gửi / nhận, ghi chú, nội dung mail (mã…)  ( / )',
+      search_tip: 'Tìm giống ô tìm kiếm của Gmail: mã ghi trong nội dung mail cũng tìm ra.\nCó thể dùng: from: to: subject: has:attachment filename: "cụm từ chính xác" -loại_trừ OR before: after:\nEnter để tìm ngay',
+      ms_loading: '⌕ đang tìm trong nội dung mail…', ms_found: '{n} kết quả từ nội dung mail', ms_more: 'hơn {n} kết quả từ nội dung mail (hãy thu hẹp từ khóa)', ms_fail: 'tìm trong nội dung mail lỗi: {e}',
+      ms_wait: 'Đang tìm trong nội dung mail…', via_mail: 'trong mail', via_tip: 'Khớp trong nội dung mail (tìm bằng Gmail)', err_E_SEARCH: 'Gmail không tìm được: {d}',
     },
   };
   Object.keys(MORE33).forEach(l => Object.assign(I18N[l], MORE33[l]));
@@ -515,6 +527,48 @@
     $('membersBtn').classList.toggle('hidden', !me.admin);
     $('boxesBtn').classList.toggle('hidden', !me.admin);
     $('userChip').title += '\nMail Threads v' + d.version;
+    // content people: the search box also searches the mail content through Gmail
+    $('search').dataset.i18nPh = canSearchMail() ? 'search_mail' : 'search';
+    $('search').placeholder = t($('search').dataset.i18nPh);
+    $('search').title = canSearchMail() ? t('search_tip') : '';
+  }
+
+  // ---------------------------------------------------------------- search in the mail content (like the Gmail search box)
+  let mailTimer = null, mailReq = 0;
+  function canSearchMail() { return !!(state.data && state.data.me.content); }
+  function mailQuery() { return state.search.trim().replace(/\s+/g, ' '); }
+  /** now = Enter: at once; typing: after a short pause. The local search (subject, people, notes) shows meanwhile. */
+  function scheduleMailSearch(now) {
+    const q = mailQuery();
+    if (!canSearchMail() || q.length < 2 || q.length > 200) { clearTimeout(mailTimer); mailReq++; state.hits = null; return; }
+    // same query: already found, or on its way (its timer is kept)
+    if (state.hits && state.hits.q === q && !state.hits.err && !(state.hits.loading && now)) return;
+    clearTimeout(mailTimer);
+    mailReq++;   // an older answer that comes back now is ignored
+    state.hits = {q: q, ids: new Set(), loading: true};
+    mailTimer = setTimeout(() => mailSearch(q), now ? 0 : 700);
+  }
+  async function mailSearch(q) {
+    const req = ++mailReq;
+    state.hits = {q: q, ids: new Set(), loading: true};
+    renderList(true);
+    try {
+      const r = await run('apiSearch', q);
+      if (req !== mailReq) return;
+      state.hits = {q: q, ids: new Set(r.ids), more: r.more};
+    } catch (e) {
+      if (req !== mailReq) return;
+      state.hits = {q: q, ids: new Set(), err: errText(e)};
+    }
+    if (mailQuery() === q) renderList(true);
+  }
+  function mailWaiting() { return !!(state.hits && state.hits.loading && state.hits.q === mailQuery()); }
+  function mailFoot() {
+    const h = state.hits;
+    if (!h || h.q !== mailQuery()) return '';
+    if (h.loading) return t('ms_loading');
+    if (h.err) return t('ms_fail', {e: h.err});
+    return t(h.more ? 'ms_more' : 'ms_found', {n: h.ids.size});
   }
 
   function renderSyncLine() {
@@ -565,12 +619,16 @@
   function applyView() {
     const words = fold(state.search.trim()).split(/\s+/).filter(Boolean);
     const bi = boxIndex(), sel = state.noteSel;
+    const hits = state.hits && state.hits.q === mailQuery() ? state.hits.ids : null;   // found by Gmail in the content
+    state.via = new Set();
     state.view = state.threads.filter(x => {
       if (!passes(x, state.filter) || !inBox(x, bi)) return false;
       if (sel && !sel.has(noteKey(x))) return false;
       if (!words.length) return true;
       if (!x._hay) x._hay = fold([subjectOf(x), x.lastFrom, x.lastTo, x.lastCc, x.note, x.by, x.newPeople.join(' ')].join(' '));
-      return words.every(w => x._hay.indexOf(w) >= 0);
+      if (words.every(w => x._hay.indexOf(w) >= 0)) return true;
+      if (hits && hits.has(x.id)) { state.via.add(x.id); return true; }
+      return false;
     });
     const k = state.sort.k, dir = state.sort.desc ? -1 : 1;
     const val = x => k === 'status' ? RANK[statusKey(x)] : k === 'subject' ? fold(subjectOf(x)) : typeof x[k] === 'number' ? x[k] : fold(x[k]);
@@ -583,6 +641,7 @@
       '<td class="c-check"><input type="checkbox" data-check' + (state.checked.has(x.id) ? ' checked' : '') + (canEdit() ? '' : ' disabled') + ' aria-label="select"></td>' +
       '<td class="c-status">' + pill(statusKey(x)) + '</td>' +
       '<td class="c-conv"><div class="subj" title="' + esc(subjectOf(x)) + '">' + (x.third ? '<span class="warn" title="' + esc(x.newPeople.join(', ')) + '">⚠</span>' : '') +
+        (state.via && state.via.has(x.id) ? '<span class="via" title="' + esc(t('via_tip')) + '">⌕ ' + esc(t('via_mail')) + '</span>' : '') +
         esc(subjectOf(x)) + '</div>' +
         '<div class="people"><span class="' + (x.oursLast ? 'us' : '') + '">' + esc(x.lastFrom) + '</span> → ' + esc(x.lastTo) +
         '<span class="tags">✉ ' + x.count + (x.att ? ' · 📎 ' + x.att : '') + '</span></div></td>' +
@@ -600,8 +659,13 @@
       (n < state.view.length ? '<tr class="more" id="moreRow"><td colspan="5">…</td></tr>' : '');
     if (keep) wrap.scrollTop = top;
     watchMore();
-    $('listEmpty').classList.toggle('hidden', state.view.length > 0);
-    $('shown').textContent = t('shown', {n: state.view.length, m: state.threads.length}) + (state.noteSel ? '  ·  ' + t('note_filtered') : '');
+    const waiting = mailWaiting();
+    $('listEmpty').classList.toggle('hidden', state.view.length > 0 || waiting);   // "nothing found" only once Gmail answered
+    $('listLoading').classList.toggle('hidden', state.view.length > 0 || !waiting);
+    $('searchSpin').classList.toggle('hidden', !waiting);
+    const mf = mailFoot();
+    $('shown').textContent = t('shown', {n: state.view.length, m: state.threads.length}) + (state.noteSel ? '  ·  ' + t('note_filtered') : '') +
+      (mf ? '  ·  ' + mf : '');
     document.querySelectorAll('#list th.sortable').forEach(th => {
       const l = th.querySelector('.th-l');
       l.textContent = t(l.dataset.i18n) + (th.dataset.k === state.sort.k ? (state.sort.desc ? ' ↓' : ' ↑') : '');
@@ -1466,7 +1530,16 @@
     });
     $('search').addEventListener('input', e => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => { state.search = e.target.value; renderList(); $('listWrap').scrollTop = 0; }, 120);
+      searchTimer = setTimeout(() => { state.search = e.target.value; scheduleMailSearch(false); renderList(); $('listWrap').scrollTop = 0; }, 120);
+    });
+    $('search').addEventListener('keydown', e => {   // Enter: search the mail content at once
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      state.search = e.target.value;
+      scheduleMailSearch(true);
+      renderList();
+      $('listWrap').scrollTop = 0;
     });
     // "Ghi chú" filter popup
     $('npSearch').addEventListener('input', renderNotePop);

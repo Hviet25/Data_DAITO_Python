@@ -114,6 +114,8 @@ const PAGE = 100;                          // threads per Gmail search page
 const BATCH = 20;                          // threads whose messages are fetched in one Gmail call
 const MAX_META_CHARS = 45000;              // a Sheet cell holds 50,000 characters
 const MAX_IDS = 300;
+const SEARCH_MAX_CHARS = 200;              // search box: longest query sent to Gmail
+const SEARCH_MAX_HITS = 300;               // search box: most conversations found in the mail content
 
 // "Hộp thư" tab: one watched address per row with its label (the page shows one filter per label)
 const BOX_HEAD = ['Nhãn', 'Địa chỉ (email hoặc @tênmiền)'];
@@ -967,6 +969,49 @@ function apiSync() {
   } catch (err) {
     throw err_('E_SYNC', String(err && err.message || err).slice(0, 200));
   }
+}
+
+/**
+ * Search box, like Gmail's: Gmail searches the mail CONTENT (body, subject, people, file names) of the watched
+ * conversations, so a code written in a mail is found. Gmail operators work too: from: to: subject: has:attachment
+ * filename: "exact phrase" -word OR before: after: ...  -> {ids: [threadId], more}
+ * Content people only (a hit tells what the mails say). Only conversations of the Threads tab are returned,
+ * whatever the query. Same query: from the cache for 5 minutes (until a sync changes something).
+ */
+function apiSearch(q) {
+  const me = me_();
+  q = String(q == null ? '' : q).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (q.length < 2 || q.length > SEARCH_MAX_CHARS) throw err_('E_BAD_INPUT');
+  needContent_(me, 'search', 60);
+  const cfg = settings_();
+  if (!cfg.watch.length) return {ids: [], more: false};
+  const ss = SpreadsheetApp.getActive();
+  const props = PropertiesService.getScriptProperties();
+  const cache = CacheService.getScriptCache();
+  const key = 'search:' + (props.getProperty('lastSave') || '0') + ':' +
+    Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, q.toLowerCase(), Utilities.Charset.UTF_8));
+  const cached = cache.get(key);
+  if (cached) return JSON.parse(cached);
+  const known = threadIdSet_(ss);
+  const query = '(' + q + ') ' + watchQuery_(cfg.watch);
+  const ids = [], seen = Object.create(null);
+  let more = false;
+  try {
+    for (let start = 0; ; start += PAGE) {
+      const page = GmailApp.search(query, start, PAGE);
+      page.forEach(th => {
+        const id = th.getId();
+        if (known[id] && !seen[id]) { seen[id] = true; ids.push(id); }
+      });
+      if (page.length < PAGE) break;
+      if (start + PAGE >= SEARCH_MAX_HITS) { more = true; break; }
+    }
+  } catch (err) {
+    throw err_('E_SEARCH', String(err && err.message || err).slice(0, 200));
+  }
+  const out = {ids: ids, more: more};
+  try { cache.put(key, JSON.stringify(out), 300); } catch (e) { /* too big for the cache: just not cached */ }
+  return out;
 }
 
 /**

@@ -3,6 +3,7 @@ import re
 import threading
 import pandas as pd
 import customtkinter as ctk
+from layout.widgets import ERROR_TEXT, OK_TEXT, LogBox, TileRow, action_buttons, code_input, path_field, tool_page
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
@@ -12,168 +13,26 @@ class CountMissingImageTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
 
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
+        left, right = tool_page(self, "Count & Missing Images", "Đếm hình chính, hình phụ và tìm mã thiếu hình. Kết quả lưu vào 2 file Excel trong thư mục hình.")
+        self.txt_codes = code_input(left, "Danh sách mã", "Dán từ Excel, mỗi dòng 1 mã.",
+                                    lambda text: f"{len(self.parse_pasted_codes(text)):,} mã")
+        self.entry_folder = path_field(left, 4, "Thư mục hình ảnh", self.browse_folder, "Thư mục chứa ảnh")
+        self.btn_check, self.btn_clear_codes = action_buttons(left, 5, "Kiểm tra", self.start_check_thread, ("Xóa danh sách", self.clear_codes))
 
-        self.config_card = ctk.CTkFrame(self, corner_radius=12)
-        self.config_card.grid(row=0, column=0, padx=20, pady=(20, 10), sticky="ew")
-        self.config_card.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(
-            self.config_card,
-            text="Danh sách mã:\n(paste, mỗi dòng 1 mã)",
-            font=ctk.CTkFont(weight="bold"),
-            justify="left"
-        ).grid(row=0, column=0, padx=15, pady=(15, 8), sticky="nw")
-
-        self.txt_codes = ctk.CTkTextbox(
-            self.config_card,
-            height=130,
-            corner_radius=8,
-            border_width=1,
-            border_color="gray30"
-        )
-        self.txt_codes.grid(row=0, column=1, padx=(0, 10), pady=(15, 8), sticky="ew")
-
-        self.btn_clear_codes = ctk.CTkButton(
-            self.config_card,
-            text="Xóa",
-            width=90,
-            height=36,
-            corner_radius=8,
-            fg_color="gray40",
-            hover_color="gray30",
-            command=self.clear_codes
-        )
-        self.btn_clear_codes.grid(row=0, column=2, padx=(0, 15), pady=(15, 8), sticky="n")
-
-        ctk.CTkLabel(
-            self.config_card,
-            text="Thư mục hình ảnh:",
-            font=ctk.CTkFont(weight="bold")
-        ).grid(row=1, column=0, padx=15, pady=8, sticky="w")
-
-        self.entry_folder = ctk.CTkEntry(
-            self.config_card,
-            placeholder_text="Chọn thư mục chứa ảnh...",
-            height=36,
-            corner_radius=8
-        )
-        self.entry_folder.grid(row=1, column=1, padx=(0, 10), pady=8, sticky="ew")
-
-        self.btn_folder = ctk.CTkButton(
-            self.config_card,
-            text="Duyệt...",
-            width=90,
-            height=36,
-            corner_radius=8,
-            command=self.browse_folder
-        )
-        self.btn_folder.grid(row=1, column=2, padx=(0, 15), pady=8)
-
-        self.btn_check = ctk.CTkButton(
-            self.config_card,
-            text="Kiểm Tra",
-            font=ctk.CTkFont(size=14, weight="bold"),
-            height=38,
-            corner_radius=8,
-            command=self.start_check_thread
-        )
-        self.btn_check.grid(row=2, column=2, padx=(0, 15), pady=(8, 15), sticky="ew")
-
-        self.stats_card = ctk.CTkFrame(self, corner_radius=12)
-        self.stats_card.grid(row=1, column=0, padx=20, pady=5, sticky="ew")
-
-        for i in range(5):
-            self.stats_card.grid_columnconfigure(i, weight=1)
-
-        self.lbl_total_excel = self.create_stat_box(
-            self.stats_card, "Tổng Mã", "0", 0
-        )
-
-        self.lbl_total_have = self.create_stat_box(
-            self.stats_card, "Mã Có Hình", "0", 1
-        )
-
-        self.lbl_total_missing = self.create_stat_box(
-            self.stats_card, "Mã Thiếu", "0", 2
-        )
-
-        self.lbl_total_images = self.create_stat_box(
-            self.stats_card, "Tổng Ảnh Folder", "0", 3
-        )
-
-        self.lbl_total_extra = self.create_stat_box(
-            self.stats_card, "Tổng Ảnh Phụ", "0", 4
-        )
-
-        self.log_card = ctk.CTkFrame(self, corner_radius=12)
-        self.log_card.grid(row=2, column=0, padx=20, pady=(10, 20), sticky="nsew")
-
-        self.log_card.grid_columnconfigure(0, weight=1)
-        self.log_card.grid_rowconfigure(1, weight=1)
-
-        ctk.CTkLabel(
-            self.log_card,
-            text="Nhật ký chi tiết:",
-            font=ctk.CTkFont(weight="bold")
-        ).grid(row=0, column=0, padx=15, pady=(10, 5), sticky="w")
-
-        self.txt_log = ctk.CTkTextbox(
-            self.log_card,
-            corner_radius=8,
-            border_width=1,
-            border_color="gray30"
-        )
-        self.txt_log.grid(
-            row=1,
-            column=0,
-            padx=15,
-            pady=(0, 15),
-            sticky="nsew"
-        )
-
-
-    def create_stat_box(self, parent, title, initial_val, col):
-        frame = ctk.CTkFrame(
-            parent,
-            fg_color=("gray85", "gray20"),
-            corner_radius=8
-        )
-        frame.grid(
-            row=0,
-            column=col,
-            padx=8,
-            pady=10,
-            sticky="ew"
-        )
-
-        ctk.CTkLabel(
-            frame,
-            text=title,
-            text_color="gray60",
-            font=ctk.CTkFont(size=11)
-        ).pack(pady=(6, 0))
-
-        val_lbl = ctk.CTkLabel(
-            frame,
-            text=initial_val,
-            font=ctk.CTkFont(size=16, weight="bold")
-        )
-        val_lbl.pack(pady=(0, 6))
-
-        return val_lbl
+        right.grid_rowconfigure(1, weight=1)
+        self.tiles = TileRow(right, [("codes", "Tổng mã", None, ""), ("have", "Có hình", OK_TEXT, ""), ("missing", "Thiếu", ERROR_TEXT, ""),
+                                     ("images", "Tổng ảnh", None, ""), ("extra", "Ảnh phụ", None, "")])
+        self.tiles.grid(row=0, column=0, padx=14, pady=(14, 10), sticky="ew")
+        self.txt_log = LogBox(right)
+        self.txt_log.grid(row=1, column=0, padx=14, pady=(0, 14), sticky="nsew")
 
     def reset_display(self):
-        self.txt_log.delete("1.0", "end")
-        self.lbl_total_excel.configure(text="0")
-        self.lbl_total_have.configure(text="0")
-        self.lbl_total_missing.configure(text="0")
-        self.lbl_total_images.configure(text="0")
-        self.lbl_total_extra.configure(text="0")
+        self.txt_log.clear()
+        self.tiles.clear()
 
     def clear_codes(self):
         self.txt_codes.delete("1.0", "end")
+        self.txt_codes.recount()
         self.reset_display()
 
     def browse_folder(self):
@@ -185,8 +44,7 @@ class CountMissingImageTab(ctk.CTkFrame):
             self.reset_display()
 
     def log(self, text):
-        self.txt_log.insert("end", text + "\n")
-        self.txt_log.see("end")
+        self.txt_log.add(text)
 
     def normalize_code(self, value):
         if value is None:
@@ -223,7 +81,7 @@ class CountMissingImageTab(ctk.CTkFrame):
         if not codes:
             messagebox.showerror(
                 "Lỗi",
-                "Vui lòng paste danh sách mã vào ô bên trên!"
+                "Vui lòng paste danh sách mã vào ô bên trái!"
             )
             return
 
@@ -322,40 +180,8 @@ class CountMissingImageTab(ctk.CTkFrame):
             total_codes = len(codes)
             total_missing = len(missing)
 
-            self.after(
-                0,
-                lambda: self.lbl_total_excel.configure(
-                    text=str(total_codes)
-                )
-            )
-
-            self.after(
-                0,
-                lambda: self.lbl_total_have.configure(
-                    text=str(total_have)
-                )
-            )
-
-            self.after(
-                0,
-                lambda: self.lbl_total_missing.configure(
-                    text=str(total_missing)
-                )
-            )
-
-            self.after(
-                0,
-                lambda: self.lbl_total_images.configure(
-                    text=str(total_images)
-                )
-            )
-
-            self.after(
-                0,
-                lambda: self.lbl_total_extra.configure(
-                    text=str(total_sub_images)
-                )
-            )
+            self.after(0, lambda: self.tiles.set(codes=total_codes, have=total_have, missing=total_missing,
+                                                 images=total_images, extra=total_sub_images))
 
             def write_logs():
                 self.log("========================================")
@@ -457,6 +283,6 @@ class CountMissingImageTab(ctk.CTkFrame):
                 0,
                 lambda: self.btn_check.configure(
                     state="normal",
-                    text="Kiểm Tra"
+                    text="Kiểm tra"
                 )
             )

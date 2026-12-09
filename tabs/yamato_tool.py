@@ -241,80 +241,23 @@ def run_batch(items, out_dir, log=print, stop=lambda: False):
 # ----------------------------------------------------------------- UI
 import threading
 import customtkinter as ctk
+from layout.widgets import action_buttons, code_input, path_field, progress_log, tool_page
 from tkinter import filedialog, messagebox
-
-MUTED = ("gray45", "gray60")
 
 
 class YamatoTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
         self.stop_flag = False
+        left, right = tool_page(self, "Yamato Tool", "Tìm mã trên yamato-a.net, tải ảnh 598 × 598 và lưu 商品コード / 商品名 / 商品説明 / 標準価格 vào info.csv.")
+        self.txt_input = code_input(left, "Danh sách mã", "Mỗi dòng: MÃ SẢN PHẨM, cách, JAN (có thể bỏ trống). Ví dụ: GOD-H086  4940995575885. "
+                                                          "Có JAN thì ảnh đặt tên theo JAN, không có thì theo mã.",
+                                    lambda text: f"{sum(bool(parse_line(line)) for line in text.splitlines()):,} mã")
+        self.entry_dir = path_field(left, 4, "Thư mục lưu", self.browse_dir, value=os.path.join(os.path.expanduser("~"), "yamato_output"))
+        self.btn_start, self.btn_stop, _ = action_buttons(left, 5, "Bắt đầu", self.start, ("Dừng", self.stop), ("Mở thư mục", self.open_dir))
+        self.btn_stop.configure(state="disabled")
 
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=24, pady=(18, 4))
-        ctk.CTkLabel(header, text="Yamato Tool",
-                     font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(header, text="Tìm mã trên yamato-a.net → tải ảnh 598×598 + lấy 商品コード / 商品名 / 商品説明 / "
-                                  "標準価格 vào info.csv (trong thư mục lưu).  Có JAN → ảnh đặt tên theo JAN, "
-                                  "không có → theo mã.",
-                     font=ctk.CTkFont(family="Segoe UI", size=13), text_color=MUTED,
-                     wraplength=1000, justify="left").pack(anchor="w", pady=(2, 0))
-
-        card = ctk.CTkFrame(self, corner_radius=12)
-        card.grid(row=1, column=0, sticky="ew", padx=24, pady=6)
-        card.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(card, text="Mỗi dòng:  MÃ SẢN PHẨM  [dấu cách / Tab]  JAN      VD:  GOD-H086  4940995575885"
-                                "      (JAN có thể bỏ trống; dán 2 cột từ Excel được)",
-                     font=ctk.CTkFont(size=12, weight="bold")
-                     ).grid(row=0, column=0, columnspan=3, padx=16, pady=(12, 4), sticky="w")
-        self.txt_input = ctk.CTkTextbox(card, height=150, wrap="none", undo=True, border_width=1,
-                                        border_color="gray40", font=ctk.CTkFont(family="Consolas", size=12))
-        self.txt_input.grid(row=1, column=0, columnspan=3, padx=16, pady=(0, 8), sticky="ew")
-
-        ctk.CTkLabel(card, text="Thư mục lưu:", font=ctk.CTkFont(size=13, weight="bold")
-                     ).grid(row=2, column=0, padx=(16, 8), pady=4, sticky="w")
-        self.entry_dir = ctk.CTkEntry(card, height=36, corner_radius=8)
-        self.entry_dir.insert(0, os.path.join(os.path.expanduser("~"), "yamato_output"))
-        self.entry_dir.grid(row=2, column=1, padx=0, pady=4, sticky="ew")
-        ctk.CTkButton(card, text="Duyệt...", width=90, height=36, corner_radius=8,
-                      command=self.browse_dir).grid(row=2, column=2, padx=(8, 16), pady=4)
-
-        bar = ctk.CTkFrame(card, fg_color="transparent")
-        bar.grid(row=3, column=0, columnspan=3, sticky="ew", padx=16, pady=(6, 12))
-        bar.grid_columnconfigure(4, weight=1)
-        bold = ctk.CTkFont(family="Segoe UI", size=13, weight="bold")
-        self.btn_start = ctk.CTkButton(bar, text="▶ Bắt đầu", width=130, height=38, corner_radius=8, font=bold,
-                                       fg_color="#2b8a3e", hover_color="#1b5e20", command=self.start)
-        self.btn_start.grid(row=0, column=0, padx=(0, 8))
-        self.btn_stop = ctk.CTkButton(bar, text="■ Dừng", width=90, height=38, corner_radius=8, font=bold,
-                                      fg_color="gray45", hover_color="gray35", state="disabled",
-                                      command=self.stop)
-        self.btn_stop.grid(row=0, column=1, padx=(0, 8))
-        ctk.CTkButton(bar, text="Mở thư mục", width=110, height=38, corner_radius=8,
-                      command=self.open_dir).grid(row=0, column=2, padx=(0, 8))
-        ctk.CTkButton(bar, text="Xóa log", width=90, height=38, corner_radius=8, fg_color="gray45",
-                      hover_color="gray35", command=lambda: self.txt_log.delete("1.0", "end")
-                      ).grid(row=0, column=3, padx=(0, 8))
-        self.progress = ctk.CTkProgressBar(bar, height=10)
-        self.progress.set(0)
-        self.progress.grid(row=0, column=4, padx=(8, 8), sticky="ew")
-        self.lbl_progress = ctk.CTkLabel(bar, text="0/0", text_color=MUTED, width=60)
-        self.lbl_progress.grid(row=0, column=5)
-
-        log_card = ctk.CTkFrame(self, corner_radius=12)
-        log_card.grid(row=2, column=0, sticky="nsew", padx=24, pady=(6, 10))
-        log_card.grid_columnconfigure(0, weight=1)
-        log_card.grid_rowconfigure(1, weight=1)
-        ctk.CTkLabel(log_card, text="Nhật ký:", font=ctk.CTkFont(weight="bold")
-                     ).grid(row=0, column=0, padx=15, pady=(10, 5), sticky="w")
-        self.txt_log = ctk.CTkTextbox(log_card, corner_radius=8, border_width=1, border_color="gray30",
-                                      font=ctk.CTkFont(family="Consolas", size=12))
-        self.txt_log.grid(row=1, column=0, padx=15, pady=(0, 15), sticky="nsew")
-
+        self.lbl_progress, self.progress, self.txt_log = progress_log(right, 0, "Dán mã vào ô bên trái để bắt đầu.", font=("Consolas", 12))
 
     # ------------------------------------------------------------ helpers
     def ui(self, fn, *args):
@@ -324,12 +267,11 @@ class YamatoTab(ctk.CTkFrame):
         self.ui(self._log, text)
 
     def _log(self, text):
-        self.txt_log.insert("end", text + "\n")
-        self.txt_log.see("end")
+        self.txt_log.add(text)
 
     def set_progress(self, i, n):
         self.progress.set(i / n if n else 0)
-        self.lbl_progress.configure(text=f"{i}/{n}")
+        self.lbl_progress.configure(text=f"{i:,} / {n:,} mã")
 
     def browse_dir(self):
         folder = filedialog.askdirectory()
@@ -363,6 +305,7 @@ class YamatoTab(ctk.CTkFrame):
         self.stop_flag = False
         self.btn_start.configure(state="disabled", text="Đang chạy...")
         self.btn_stop.configure(state="normal")
+        self.txt_log.clear()
         self.set_progress(0, len(items))
         self.log(f"===== Bắt đầu {len(items)} mã → {out_dir} =====")
 
@@ -384,7 +327,7 @@ class YamatoTab(ctk.CTkFrame):
                     err += "\n\nHãy đóng info.csv nếu đang mở trong Excel."
                 self.ui(messagebox.showerror, "Lỗi", err)
             finally:
-                self.after(0, lambda: (self.btn_start.configure(state="normal", text="▶ Bắt đầu"),
+                self.after(0, lambda: (self.btn_start.configure(state="normal", text="Bắt đầu"),
                                        self.btn_stop.configure(state="disabled")))
 
         threading.Thread(target=work, daemon=True).start()

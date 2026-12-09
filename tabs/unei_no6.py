@@ -45,7 +45,7 @@ TEXTS = {
     "en": {
         "window_title": "Amazon Pricing Tools",
         "main_title": "Amazon Pricing Automation Tools",
-        "lang_btn": "🇻🇳 Tiếng Việt",
+        "lang_btn": "Tiếng Việt",
         "status_ready": "Ready",
         "same_folder": "same folder as the source file",
 
@@ -281,7 +281,7 @@ TEXTS = {
     "vi": {
         "window_title": "Amazon Pricing Tools",
         "main_title": "Amazon価格自動化メンテ",
-        "lang_btn": "🇬🇧 English",
+        "lang_btn": "English",
         "status_ready": "Sẵn sàng",
         "same_folder": "cùng thư mục với file nguồn",
 

@@ -45,6 +45,8 @@ from tkinter import filedialog, messagebox
 from xml.sax.saxutils import escape
 
 import customtkinter as ctk
+from layout.widgets import (ERROR_TEXT, OK_TEXT, TileRow, action_buttons, caption, path_field, progress_log, section,
+                            tool_page)
 from PIL import Image, ImageFont, ImageSequence
 
 log = logging.getLogger(__name__)
@@ -1583,8 +1585,6 @@ class OcrConverterTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
 
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
         self.files: list[str] = []
         self.running = False
         self._events: queue.Queue = queue.Queue()
@@ -1593,101 +1593,38 @@ class OcrConverterTab(ctk.CTkFrame):
         self._done = self._failed = 0
         self._total = 1
 
-        self.header_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.header_frame.grid(row=0, column=0, sticky="ew", padx=24, pady=(20, 10))
+        left, right = tool_page(self, "TIFF → PDF & Word (OCR)",
+                                "Tự xoay, chỉnh thẳng trang scan tiếng Nhật rồi tạo PDF tìm kiếm được và file Word chỉnh sửa được.")
+        left.grid_rowconfigure(1, weight=1)
+        self.lbl_files = section(left, "File TIFF")
+        self.lbl_files.grid(row=0, column=0, padx=14, pady=(12, 4), sticky="ew")
+        self.file_box = ctk.CTkTextbox(left, height=60, state="disabled", wrap="none", font=("Segoe UI", 12))
+        self.file_box.grid(row=1, column=0, padx=14, sticky="nsew")
+        buttons = ctk.CTkFrame(left, fg_color="transparent")
+        buttons.grid(row=2, column=0, padx=14, pady=(8, 12), sticky="ew")
+        buttons.grid_columnconfigure((0, 1, 2), weight=1, uniform="file")
+        for col, (text, command) in enumerate((("Thêm file", self.browse_files), ("Thư mục", self.browse_folder),
+                                               ("Xóa hết", self.clear_files))):
+            ctk.CTkButton(buttons, text=text, width=60, height=30, command=command
+                          ).grid(row=0, column=col, padx=(0 if col == 0 else 3, 0 if col == 2 else 3), sticky="ew")
+        self.output_entry = path_field(left, 3, "Thư mục đích", self.browse_output,
+                                       value=str(Path.home() / "DATA_DAITO" / "ocr_output"))
+        caption(left, "Bố cục Word").grid(row=4, column=0, padx=14, sticky="ew")
+        self.word_menu = ctk.CTkSegmentedButton(left, values=list(self.WORD_MODES), height=32)
+        self.word_menu.set(next(iter(self.WORD_MODES)))
+        self.word_menu.grid(row=5, column=0, padx=14, pady=(2, 6), sticky="ew")
+        self.btn_run, self.btn_stop = action_buttons(left, 6, "Bắt đầu chuyển đổi", self.start_conversion, ("Dừng", self.request_cancel))
+        self.btn_stop.configure(state="disabled")
 
-        ctk.CTkLabel(
-            self.header_frame, text="TIFF ➔ PDF & Word (OCR)",
-            font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold")
-        ).pack(anchor="w")
-
-        ctk.CTkLabel(
-            self.header_frame, text="Tự xoay, chỉnh thẳng trang scan tiếng Nhật rồi tạo PDF tìm kiếm được và file Word chỉnh sửa được.",
-            font=ctk.CTkFont(family="Segoe UI", size=13), text_color="gray60"
-        ).pack(anchor="w", pady=(2, 0))
-
-        self.card_frame = ctk.CTkFrame(self, corner_radius=12)
-        self.card_frame.grid(row=1, column=0, sticky="ew", padx=24, pady=10)
-        self.card_frame.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(
-            self.card_frame, text="File TIFF:", font=ctk.CTkFont(size=13, weight="bold")
-        ).grid(row=0, column=0, padx=(20, 10), pady=(20, 10), sticky="nw")
-
-        self.file_box = ctk.CTkTextbox(self.card_frame, height=104, corner_radius=8, state="disabled", wrap="none")
-        self.file_box.grid(row=0, column=1, padx=10, pady=(20, 10), sticky="ew")
-
-        self.file_buttons = ctk.CTkFrame(self.card_frame, fg_color="transparent")
-        self.file_buttons.grid(row=0, column=2, padx=(10, 20), pady=(20, 10), sticky="n")
-        for row, (text, command) in enumerate((
-            ("Thêm file...", self.browse_files),
-            ("Thêm thư mục...", self.browse_folder),
-            ("Xóa danh sách", self.clear_files),
-        )):
-            ctk.CTkButton(
-                self.file_buttons, text=text, width=120, height=30, corner_radius=8, command=command
-            ).grid(row=row, column=0, pady=(0 if row == 0 else 7, 0))
-
-        ctk.CTkLabel(
-            self.card_frame, text="Thư mục đích:", font=ctk.CTkFont(size=13, weight="bold")
-        ).grid(row=1, column=0, padx=(20, 10), pady=10, sticky="w")
-
-        self.output_entry = ctk.CTkEntry(self.card_frame, height=38, corner_radius=8)
-        self.output_entry.insert(0, str(Path.home() / "DATA_DAITO" / "ocr_output"))
-        self.output_entry.grid(row=1, column=1, padx=10, pady=10, sticky="ew")
-
-        ctk.CTkButton(
-            self.card_frame, text="Duyệt...", width=120, height=38, corner_radius=8, command=self.browse_output
-        ).grid(row=1, column=2, padx=(10, 20), pady=10)
-
-        ctk.CTkLabel(
-            self.card_frame, text="Bố cục Word:", font=ctk.CTkFont(size=13, weight="bold")
-        ).grid(row=2, column=0, padx=(20, 10), pady=10, sticky="w")
-
-        self.word_menu = ctk.CTkOptionMenu(
-            self.card_frame, values=list(self.WORD_MODES), width=180, height=32, corner_radius=8
-        )
-        self.word_menu.grid(row=2, column=1, padx=10, pady=10, sticky="w")
-
-        self.action_frame = ctk.CTkFrame(self.card_frame, fg_color="transparent")
-        self.action_frame.grid(row=3, column=0, columnspan=3, sticky="ew", padx=20, pady=(10, 20))
-        self.action_frame.grid_columnconfigure(0, weight=1)
-
-        self.progress_bar = ctk.CTkProgressBar(self.action_frame, height=10, corner_radius=5)
-        self.progress_bar.set(0)
-        self.progress_bar.grid(row=0, column=0, sticky="ew", padx=(0, 15))
-
-        self.btn_run = ctk.CTkButton(
-            self.action_frame, text="Bắt đầu chuyển đổi",
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
-            height=42, width=180, corner_radius=8,
-            fg_color="#10b981", hover_color="#059669",
-            command=self.start_conversion
-        )
-        self.btn_run.grid(row=0, column=1)
-
-        self.btn_stop = ctk.CTkButton(
-            self.action_frame, text="Dừng", height=42, width=80, corner_radius=8,
-            fg_color="#ef4444", hover_color="#dc2626", state="disabled",
-            command=self.request_cancel
-        )
-        self.btn_stop.grid(row=0, column=2, padx=(10, 0))
-
-        self.log_frame = ctk.CTkFrame(self, corner_radius=12)
-        self.log_frame.grid(row=2, column=0, sticky="nsew", padx=24, pady=(10, 20))
-        self.log_frame.grid_rowconfigure(1, weight=1)
-        self.log_frame.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            self.log_frame, text="Nhật ký xử lý (Console Log)", font=ctk.CTkFont(size=12, weight="bold")
-        ).grid(row=0, column=0, sticky="w", padx=15, pady=(10, 5))
-
-        self.log_box = ctk.CTkTextbox(self.log_frame, font=ctk.CTkFont(family="Consolas", size=12), corner_radius=8)
-        self.log_box.grid(row=1, column=0, sticky="nsew", padx=15, pady=(0, 15))
+        self.tiles = TileRow(right, [("files", "Số file", None, ""), ("done", "Xong", OK_TEXT, ""), ("failed", "Lỗi", ERROR_TEXT, "")])
+        self.tiles.grid(row=0, column=0, padx=14, pady=(14, 10), sticky="ew")
+        self.lbl_status, self.progress_bar, self.log_box = progress_log(right, 1, "Thêm file TIFF để bắt đầu.")
 
     def log_message(self, message):
-        self.log_box.insert("end", f"> {message}\n")
-        self.log_box.see("end")
+        self.log_box.add(message)
+
+    def show_counts(self):
+        self.tiles.set(files=len(self.files), done=self._done, failed=self._failed)
 
     def add_paths(self, paths):
         present = {os.path.normcase(os.path.abspath(path)) for path in self.files}
@@ -1703,6 +1640,7 @@ class OcrConverterTab(ctk.CTkFrame):
         self.file_box.delete("1.0", "end")
         self.file_box.insert("1.0", "\n".join(self.files))
         self.file_box.configure(state="disabled")
+        self.lbl_files.configure(text=f"File TIFF ({len(self.files):,})" if self.files else "File TIFF")
 
     def clear_files(self):
         self.files.clear()
@@ -1763,6 +1701,8 @@ class OcrConverterTab(ctk.CTkFrame):
         self.progress_bar.set(0)
         self.btn_run.configure(state="disabled")
         self.btn_stop.configure(state="normal")
+        self.show_counts()
+        self.lbl_status.configure(text="Đang xử lý...")
         self.log_message(f"Bắt đầu {len(self.files)} file...")
         threading.Thread(
             target=run_batch, args=(list(self.files), out_dir, options, self._events, self._cancel), daemon=True
@@ -1795,10 +1735,12 @@ class OcrConverterTab(ctk.CTkFrame):
 
     def _on_progress(self, value, message):
         self.progress_bar.set(value / self._total)
+        self.lbl_status.configure(text=f"{value:,.0f} / {self._total:,} trang")
         self.log_message(message)
 
     def _on_file_done(self, name, pages):
         self._done += 1
+        self.show_counts()
         flagged = sum(len(page["low_confidence_words"]) for page in pages)
         self.log_message(f"XONG {name}: {flagged} từ cần kiểm tra lại")
         for page in pages:
@@ -1809,10 +1751,12 @@ class OcrConverterTab(ctk.CTkFrame):
 
     def _on_file_failed(self, name, error):
         self._failed += 1
+        self.show_counts()
         self.log_message(f"LỖI {name}: {error}")
 
     def _on_error(self, message):
         self._failed = len(self.files)
+        self.show_counts()
         self.log_message(f"LỖI {message}")
 
     def _on_finished(self):
@@ -1821,6 +1765,7 @@ class OcrConverterTab(ctk.CTkFrame):
         self.btn_run.configure(state="normal")
         self.btn_stop.configure(state="disabled")
         output = self.output_entry.get().strip()
+        self.lbl_status.configure(text=f"Kết quả lưu tại: {output}")
         if self._cancel.is_set():
             self.log_message(f"Đã dừng. Hoàn tất {self._done} file. Kết quả lưu tại: {output}")
             return

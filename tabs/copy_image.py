@@ -4,72 +4,54 @@ import shutil
 import threading
 import tkinter as tk
 import customtkinter as ctk
+from layout.widgets import action_buttons, caption, code_input, ghost_button, page_header, path_field, section
 from tkinter import filedialog, messagebox
 
 class StringAndCopyTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
 
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=1)
-
-        self.left_card = ctk.CTkFrame(self, corner_radius=12)
-        self.left_card.grid(row=0, column=0, padx=(20, 10), pady=20, sticky="nsew")
-        self.left_card.grid_columnconfigure(0, weight=1)
-        self.left_card.grid_rowconfigure(2, weight=1)
-        self.left_card.grid_rowconfigure(6, weight=1)
-        self.create_sort_join_ui()
-
-        self.right_card = ctk.CTkFrame(self, corner_radius=12)
-        self.right_card.grid(row=0, column=1, padx=(10, 20), pady=20, sticky="nsew")
-        self.right_card.grid_columnconfigure(0, weight=1)
-        self.create_copy_image_ui()
         self.generated_names = []
+        self.grid_columnconfigure((0, 1), weight=1, uniform="step")
+        self.grid_rowconfigure(1, weight=1)
+        page_header(self, "Copy Image", "Tạo danh sách tên từ mã, rồi nhân bản một ảnh thành nhiều file theo danh sách đó.").grid(row=0, column=0, columnspan=2, padx=20, pady=(16, 10), sticky="ew")
+        self.create_sort_join_ui()
+        self.create_copy_image_ui()
 
     def create_sort_join_ui(self):
-        header_frame = ctk.CTkFrame(self.left_card, fg_color="transparent")
-        header_frame.grid(row=0, column=0, sticky="ew", padx=20, pady=(20, 10))
-        
-        ctk.CTkLabel(header_frame, text="Xử lý tên ảnh", font=ctk.CTkFont(size=20, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(header_frame, text="Sắp xếp, thêm hậu tố và gộp danh sách mã", text_color="gray60", font=ctk.CTkFont(size=12)).pack(anchor="w")
+        card = ctk.CTkFrame(self, corner_radius=12)
+        card.grid(row=1, column=0, padx=(20, 6), pady=(0, 16), sticky="nsew")
+        card.grid_columnconfigure(0, weight=1)
+        card.grid_rowconfigure(6, weight=1)
+        self.input_text = code_input(card, "1. Tạo danh sách tên", "Dán mã gốc, mỗi dòng 1 mã.",
+                                     lambda text: f"{sum(bool(line.strip()) for line in text.splitlines()):,} mã")
 
-        ctk.CTkLabel(self.left_card, text="Danh sách mã gốc:", font=ctk.CTkFont(weight="bold")).grid(row=1, column=0, padx=20, pady=(10, 5), sticky="w")
-        self.input_text = ctk.CTkTextbox(self.left_card, corner_radius=8, border_width=1, border_color="gray30")
-        self.input_text.grid(row=2, column=0, padx=20, pady=(0, 15), sticky="nsew")
-
-        options_frame = ctk.CTkFrame(self.left_card, fg_color="transparent")
-        options_frame.grid(row=3, column=0, sticky="ew", padx=20)
-        options_frame.grid_columnconfigure(0, weight=1)
-        options_frame.grid_columnconfigure(1, weight=1)
-
-        suffix_inner = ctk.CTkFrame(options_frame, fg_color="transparent")
-        suffix_inner.grid(row=0, column=0, sticky="ew", padx=(0, 10))
-        ctk.CTkLabel(suffix_inner, text="Hậu tố:").pack(side="left", padx=(0, 10))
-        self.suffix_entry = ctk.CTkEntry(suffix_inner, height=32, corner_radius=6)
-        self.suffix_entry.pack(side="left", fill="x", expand=True)
+        options = ctk.CTkFrame(card, fg_color="transparent")
+        options.grid(row=4, column=0, padx=14, pady=(0, 10), sticky="ew")
+        options.grid_columnconfigure((0, 1), weight=1, uniform="option")
+        caption(options, "Hậu tố").grid(row=0, column=0, sticky="w")
+        self.suffix_entry = ctk.CTkEntry(options, height=34, width=80)
         self.suffix_entry.insert(0, "_1")
-
-        delimiter_inner = ctk.CTkFrame(options_frame, fg_color="transparent")
-        delimiter_inner.grid(row=0, column=1, sticky="ew", padx=(10, 0))
-        ctk.CTkLabel(delimiter_inner, text="Phân cách:").pack(side="left", padx=(0, 10))
+        self.suffix_entry.grid(row=1, column=0, padx=(0, 4), sticky="ew")
+        caption(options, "Ký tự phân cách").grid(row=0, column=1, padx=(4, 0), sticky="w")
         self.delimiter_var = tk.StringVar(value="|")
-        self.delimiter_menu = ctk.CTkComboBox(delimiter_inner, variable=self.delimiter_var, values=["|", ","], height=32, corner_radius=6)
-        self.delimiter_menu.pack(side="left", fill="x", expand=True)
+        self.delimiter_menu = ctk.CTkComboBox(options, variable=self.delimiter_var, values=["|", ","], height=34, width=80)
+        self.delimiter_menu.grid(row=1, column=1, padx=(4, 0), sticky="ew")
 
-        self.process_button = ctk.CTkButton(
-            self.left_card, 
-            text="Sắp xếp & Nối chuỗi", 
-            font=ctk.CTkFont(size=14, weight="bold"),
-            height=40,
-            corner_radius=8,
-            command=self.sort_and_join
-        )
-        self.process_button.grid(row=4, column=0, padx=20, pady=20, sticky="ew")
+        head = ctk.CTkFrame(card, fg_color="transparent")
+        head.grid(row=5, column=0, padx=14, pady=(0, 4), sticky="ew")
+        head.grid_columnconfigure(0, weight=1)
+        caption(head, "Chuỗi kết quả").grid(row=0, column=0, sticky="w")
+        ghost_button(head, "Copy", self.copy_result, width=60, height=26).grid(row=0, column=1)
+        self.output_text = ctk.CTkTextbox(card, height=60)
+        self.output_text.grid(row=6, column=0, padx=14, sticky="nsew")
+        self.process_button, = action_buttons(card, 7, "Sắp xếp & Nối chuỗi", self.sort_and_join)
 
-        ctk.CTkLabel(self.left_card, text="Kết quả đầu ra:", font=ctk.CTkFont(weight="bold")).grid(row=5, column=0, padx=20, pady=(0, 5), sticky="w")
-        self.output_text = ctk.CTkTextbox(self.left_card, corner_radius=8, border_width=1, border_color="gray30", fg_color=("gray90", "gray16"))
-        self.output_text.grid(row=6, column=0, padx=20, pady=(0, 20), sticky="nsew")
+    def copy_result(self):
+        text = self.output_text.get("1.0", "end").strip()
+        if text:
+            self.clipboard_clear()
+            self.clipboard_append(text)
 
     def sort_and_join(self):
         raw_input = self.input_text.get("1.0", "end").strip()
@@ -98,51 +80,23 @@ class StringAndCopyTab(ctk.CTkFrame):
         self.generated_names = new_lines
         self.preview_text.configure(state="normal")
         self.preview_text.delete("1.0", "end")
-        self.preview_text.insert("end", result)
+        self.preview_text.insert("end", "\n".join(new_lines))
+        self.lbl_names.configure(text=f"File sẽ tạo: {len(new_lines):,}")
         self.preview_text.configure(state="disabled")
 
     def create_copy_image_ui(self):
-        header_frame = ctk.CTkFrame(self.right_card, fg_color="transparent")
-        header_frame.grid(row=0, column=0, sticky="ew", padx=20, pady=(20, 10))
-        
-        ctk.CTkLabel(header_frame, text="Nhân Bản Ảnh Hàng Loạt", font=ctk.CTkFont(size=20, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(header_frame, text="Sao chép một ảnh thành nhiều bản với tên tuỳ chỉnh", text_color="gray60", font=ctk.CTkFont(size=12)).pack(anchor="w")
-
-        ctk.CTkLabel(self.right_card, text="Tệp ảnh gốc:", font=ctk.CTkFont(weight="bold")).grid(row=1, column=0, padx=20, pady=(10, 5), sticky="w")
-        source_frame = ctk.CTkFrame(self.right_card, fg_color="transparent")
-        source_frame.grid(row=2, column=0, padx=20, sticky="ew")
-        source_frame.grid_columnconfigure(0, weight=1)
-        
-        self.source_entry = ctk.CTkEntry(source_frame, placeholder_text="Đường dẫn ảnh gốc...", height=36, corner_radius=8)
-        self.source_entry.grid(row=0, column=0, sticky="ew", padx=(0, 10))
-        ctk.CTkButton(source_frame, text="Duyệt...", width=90, height=36, corner_radius=8, command=self.browse_source).grid(row=0, column=1)
-
-        ctk.CTkLabel(self.right_card, text="Thư mục đích:", font=ctk.CTkFont(weight="bold")).grid(row=3, column=0, padx=20, pady=(15, 5), sticky="w")
-        dest_frame = ctk.CTkFrame(self.right_card, fg_color="transparent")
-        dest_frame.grid(row=4, column=0, padx=20, sticky="ew")
-        dest_frame.grid_columnconfigure(0, weight=1)
-        
-        self.dest_entry = ctk.CTkEntry(dest_frame, placeholder_text="Nơi lưu các ảnh được nhân bản...", height=36, corner_radius=8)
-        self.dest_entry.grid(row=0, column=0, sticky="ew", padx=(0, 10))
-        ctk.CTkButton(dest_frame, text="Duyệt...", width=90, height=36, corner_radius=8, command=self.browse_destination).grid(row=0, column=1)
-
-        ctk.CTkLabel(self.right_card, text="Danh sách tên file sẽ nhân bản:", font=ctk.CTkFont(weight="bold")).grid(row=5, column=0, padx=20, pady=(15, 5), sticky="w")
-        self.preview_text = ctk.CTkTextbox(self.right_card, corner_radius=8, border_width=1, border_color="gray30", fg_color=("gray90", "gray16"))
-        self.preview_text.grid(row=6, column=0, padx=20, pady=(0, 15), sticky="nsew")
-        self.preview_text.configure(state="disabled")
-
-        self.right_card.grid_rowconfigure(6, weight=1)
-        self.copy_button = ctk.CTkButton(
-            self.right_card, 
-            text="Tiến hành nhân bản", 
-            font=ctk.CTkFont(size=14, weight="bold"),
-            fg_color="#10b981", 
-            hover_color="#059669",
-            height=42,
-            corner_radius=8,
-            command=self.start_copy_thread
-        )
-        self.copy_button.grid(row=8, column=0, padx=20, pady=(0, 20), sticky="ew")
+        card = ctk.CTkFrame(self, corner_radius=12)
+        card.grid(row=1, column=1, padx=(6, 20), pady=(0, 16), sticky="nsew")
+        card.grid_columnconfigure(0, weight=1)
+        card.grid_rowconfigure(4, weight=1)
+        section(card, "2. Nhân bản ảnh").grid(row=0, column=0, padx=14, pady=(12, 4), sticky="ew")
+        self.source_entry = path_field(card, 1, "Ảnh gốc", self.browse_source, "File ảnh cần nhân bản")
+        self.dest_entry = path_field(card, 2, "Thư mục đích", self.browse_destination, "Nơi lưu các ảnh được nhân bản")
+        self.lbl_names = caption(card, "File sẽ tạo")
+        self.lbl_names.grid(row=3, column=0, padx=14, pady=(0, 2), sticky="ew")
+        self.preview_text = ctk.CTkTextbox(card, height=60, wrap="none", font=("Consolas", 12), state="disabled")
+        self.preview_text.grid(row=4, column=0, padx=14, sticky="nsew")
+        self.copy_button, = action_buttons(card, 5, "Tiến hành nhân bản", self.start_copy_thread)
 
     def browse_source(self):
         path = filedialog.askopenfilename(

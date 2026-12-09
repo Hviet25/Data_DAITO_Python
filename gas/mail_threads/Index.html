@@ -44,7 +44,7 @@
       <div class="boxbar hidden" id="boxBar" role="tablist"></div>
       <div class="tabs" id="filters" role="tablist"></div>
       <div class="list-tools">
-        <div class="search-box"><span class="ico">⌕</span><input id="search" type="search" autocomplete="off" data-i18n-ph="search"></div>
+        <div class="search-box"><span class="ico">⌕</span><input id="search" type="search" autocomplete="off" data-i18n-ph="search"><span class="spinner hidden" id="searchSpin" role="status" aria-label="loading"></span></div>
         <button class="btn" id="exportBtn" data-i18n-title="export"><span class="ico">⇩</span> <span data-i18n="export"></span></button>
       </div>
       <div class="bulk hidden" id="bulkBar">
@@ -65,6 +65,7 @@
           <tbody id="listBody"></tbody>
         </table>
         <div class="empty hidden" id="listEmpty" data-i18n="empty_list"></div>
+        <div class="empty list-loading hidden" id="listLoading" role="status"><span class="spinner big"></span><span data-i18n="ms_wait"></span></div>
       </div>
       <div class="list-foot"><span id="shown"></span><span class="keys" data-i18n="keys_hint"></span></div>
     </section>

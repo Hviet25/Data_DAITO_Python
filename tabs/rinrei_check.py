@@ -571,10 +571,10 @@ def to_clipboard_text(results):
 import threading
 import pandas as pd
 import customtkinter as ctk
+from layout.widgets import WrapLabel, action_buttons, caption, ghost_button, path_field, section, tool_page
 from tkinter import filedialog, messagebox, ttk
 from tksheet import Sheet
 
-MUTED = ("gray45", "gray60")
 VIEW_COLS = ["ma_nhap", "ket_qua", "khop_theo", "ten_san_pham", "ten_anh", "trang_thai_anh", "noi_dung", "ghi_chu"]
 VIEW_HEADERS = ["Mã nhập", "Kết quả", "Khớp theo", "Tên sản phẩm", "Tên ảnh", "Trạng thái ảnh",
                 "Nội dung (chọn dòng để xem đủ)", "Ghi chú"]
@@ -582,8 +582,8 @@ VIEW_WIDTHS = [110, 80, 80, 200, 150, 210, 240, 220]
 TABLE_COLORS = {
     "Light": dict(bg="#FFFFFF", fg="#111827", head_bg="#EEF1F5", grid="#E5E7EB", select="#DBEAFE",
                   yes="#DFF5E1", warn="#FFF3C4", no="#FBDCDC", scroll="#C7CDD6", scroll_hover="#9AA3AF"),
-    "Dark": dict(bg="#1F2226", fg="#E5E7EB", head_bg="#2A2E33", grid="#33373D", select="#1E3A5F",
-                 yes="#1E3A26", warn="#3A3320", no="#3A1F1F", scroll="#4B5563", scroll_hover="#6B7280"),
+    "Dark": dict(bg="#1C1C1E", fg="#F2F2F4", head_bg="#353538", grid="#333336", select="#17406D",
+                 yes="#1E3A26", warn="#3A3320", no="#3A1F1F", scroll="#5C5C61", scroll_hover="#7C7C82"),
 }
 
 
@@ -598,117 +598,80 @@ def row_tag(r):
 class RinreiCheckTab(ctk.CTkFrame):
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", **kwargs)
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
         self.results = []
         self.stop_flag = False
         self._syncing = False
 
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=24, pady=(18, 4))
-        ctk.CTkLabel(header, text="Rinrei Check",
-                     font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(header, text="Kiểm tra mã trên rinrei.co.jp/product_all + tải ảnh 598×598 + trích xuất "
-                                  "特長 / 使い方 / 製品概要.  Ba khung khớp nhau theo SỐ DÒNG; JAN và 画像番号 có thể "
-                                  "bỏ trống (tên ảnh = JAN_画像番号.jpg, bỏ trống 画像番号 → JAN.jpg).",
-                     font=ctk.CTkFont(family="Segoe UI", size=13), text_color=MUTED,
-                     wraplength=1000, justify="left").pack(anchor="w", pady=(2, 0))
-
-        self._build_input()
-        self._build_results()
+        left, right = tool_page(self, "Rinrei Check", "Kiểm tra mã trên rinrei.co.jp, tải ảnh 598 × 598 và trích xuất 特長 / 使い方 / 製品概要.", width=340)
+        self._build_input(left)
+        self._build_results(right)
 
         self.apply_table_theme(ctk.get_appearance_mode())
         ctk.AppearanceModeTracker.add(lambda mode: self.apply_table_theme(mode.capitalize()), self)
 
     # ------------------------------------------------------------ layout
-    def _build_input(self):
-        card = ctk.CTkFrame(self, corner_radius=12)
-        card.grid(row=1, column=0, sticky="ew", padx=24, pady=6)
-        card.grid_columnconfigure(0, weight=1)
+    def _build_input(self, panel):
+        panel.grid_rowconfigure(2, weight=1)
+        section(panel, "Danh sách mã").grid(row=0, column=0, padx=14, pady=(12, 0), sticky="ew")
+        WrapLabel(panel, text="Ba cột khớp nhau theo số dòng. JAN và 画像番号 có thể bỏ trống. Tên ảnh: JAN_画像番号.jpg hoặc JAN.jpg."
+                  ).grid(row=1, column=0, padx=14, pady=(0, 6), sticky="ew")
 
-        inp = ctk.CTkFrame(card, fg_color="transparent")
-        inp.grid(row=0, column=0, sticky="ew", padx=16, pady=(12, 6))
+        inp = ctk.CTkFrame(panel, fg_color="transparent")
+        inp.grid(row=2, column=0, sticky="nsew", padx=(14, 6))
+        inp.grid_rowconfigure(1, weight=1)
         self.inputs = []
-        self.scroll = ctk.CTkScrollbar(inp, orientation="vertical", command=self._yview_all)
-        for i, (title, weight) in enumerate((("Mã (JAN hoặc 製品コード)", 4), ("JAN (để đặt tên ảnh)", 3),
-                                             ("画像番号", 1))):
+        self.scroll = ctk.CTkScrollbar(inp, orientation="vertical", width=14, command=self._yview_all)
+        for i, (title, weight) in enumerate((("JAN / 製品コード", 5), ("JAN đặt tên", 5), ("画像番号", 3))):
             inp.grid_columnconfigure(i, weight=weight, uniform="inp")
-            ctk.CTkLabel(inp, text=title, font=ctk.CTkFont(size=12, weight="bold")
-                         ).grid(row=0, column=i, sticky="w", padx=(0, 6))
-            box = ctk.CTkTextbox(inp, height=130, wrap="none", undo=True, activate_scrollbars=False,
-                                 border_width=1, border_color="gray40", font=ctk.CTkFont(family="Consolas", size=12))
-            box.grid(row=1, column=i, sticky="nsew", padx=(0, 6))
+            caption(inp, title).grid(row=0, column=i, sticky="w", padx=(0, 4))
+            box = ctk.CTkTextbox(inp, width=40, height=60, wrap="none", undo=True, activate_scrollbars=False, font=("Consolas", 12))
+            box.grid(row=1, column=i, sticky="nsew", padx=(0, 4))
             box.configure(yscrollcommand=lambda f, l, src=box: self._on_scroll(src, f, l))
             for ev in ("<KeyRelease>", "<ButtonRelease-1>", "<<Paste>>", "<<Cut>>"):
                 box.bind(ev, lambda e: self.after_idle(self._equalize), add="+")
             self.inputs.append(box)
         self.scroll.grid(row=1, column=3, sticky="ns")
 
-        opt = ctk.CTkFrame(card, fg_color="transparent")
-        opt.grid(row=1, column=0, sticky="ew", padx=16, pady=4)
-        opt.grid_columnconfigure(2, weight=1)
         self.var_info = ctk.BooleanVar(value=True)
-        ctk.CTkCheckBox(opt, text="Trích xuất nội dung (特長 / 使い方 / 製品概要)", variable=self.var_info
-                        ).grid(row=0, column=0, padx=(0, 16), sticky="w")
         self.var_img = ctk.BooleanVar(value=True)
-        ctk.CTkCheckBox(opt, text="Tải ảnh về thư mục:", variable=self.var_img).grid(row=0, column=1, sticky="w")
-        self.entry_dir = ctk.CTkEntry(opt, height=34, corner_radius=8)
-        self.entry_dir.insert(0, os.path.join(os.path.expanduser("~"), "rinrei_output"))
-        self.entry_dir.grid(row=0, column=2, padx=8, sticky="ew")
-        ctk.CTkButton(opt, text="Duyệt...", width=90, height=34, corner_radius=8,
-                      command=self.browse_dir).grid(row=0, column=3)
+        for row, (text, var) in enumerate((("Trích xuất 特長 / 使い方 / 製品概要", self.var_info), ("Tải ảnh về thư mục", self.var_img)), start=3):
+            ctk.CTkCheckBox(panel, text=text, variable=var, checkbox_width=18, checkbox_height=18, font=("Segoe UI", 12)
+                            ).grid(row=row, column=0, padx=14, pady=(10 if row == 3 else 0, 4), sticky="w")
+        self.entry_dir = path_field(panel, 5, "Thư mục ảnh", self.browse_dir, value=os.path.join(os.path.expanduser("~"), "rinrei_output"))
+        self.btn_start, self.btn_stop, _, _ = action_buttons(
+            panel, 6, "Kiểm tra", self.start, ("Dừng", lambda: setattr(self, "stop_flag", True)), ("Mở ảnh", self.open_dir), ("Xóa hết", self.clear_all))
+        self.btn_stop.configure(state="disabled")
 
-        bar = ctk.CTkFrame(card, fg_color="transparent")
-        bar.grid(row=2, column=0, sticky="ew", padx=16, pady=(6, 12))
-        bar.grid_columnconfigure(6, weight=1)
-        bold = ctk.CTkFont(family="Segoe UI", size=13, weight="bold")
-        self.btn_start = ctk.CTkButton(bar, text="▶ Kiểm tra", width=130, height=38, corner_radius=8, font=bold,
-                                       fg_color="#2b8a3e", hover_color="#1b5e20", command=self.start)
-        self.btn_start.grid(row=0, column=0, padx=(0, 8))
-        self.btn_stop = ctk.CTkButton(bar, text="■ Dừng", width=90, height=38, corner_radius=8, font=bold,
-                                      fg_color="gray45", hover_color="gray35", state="disabled",
-                                      command=lambda: setattr(self, "stop_flag", True))
-        self.btn_stop.grid(row=0, column=1, padx=(0, 8))
-        for col, (text, cmd) in enumerate((("Xuất Excel", self.export), ("Copy kết quả", self.copy_results),
-                                           ("Mở thư mục ảnh", self.open_dir), ("Xóa", self.clear_all)), start=2):
-            ctk.CTkButton(bar, text=text, width=110, height=38, corner_radius=8, command=cmd
-                          ).grid(row=0, column=col, padx=(0, 8))
-        self.lbl_status = ctk.CTkLabel(bar, text="Sẵn sàng.", text_color=MUTED, anchor="e")
-        self.lbl_status.grid(row=0, column=6, sticky="ew")
+    def _build_results(self, panel):
+        panel.grid_rowconfigure(1, weight=3)
+        panel.grid_rowconfigure(3, weight=2)
 
-    def _build_results(self):
-        bottom = ctk.CTkFrame(self, fg_color="transparent")
-        bottom.grid(row=2, column=0, sticky="nsew", padx=24, pady=(6, 10))
-        bottom.grid_columnconfigure(0, weight=3)
-        bottom.grid_columnconfigure(1, weight=2)
-        bottom.grid_rowconfigure(0, weight=1)
+        bar = ctk.CTkFrame(panel, fg_color="transparent")
+        bar.grid(row=0, column=0, padx=14, pady=(14, 8), sticky="ew")
+        bar.grid_columnconfigure(0, weight=1)
+        self.lbl_status = WrapLabel(bar, text="Sẵn sàng.")
+        self.lbl_status.grid(row=0, column=0, sticky="ew")
+        ctk.CTkButton(bar, text="Copy", width=70, height=30, command=self.copy_results).grid(row=0, column=1, padx=(8, 0))
+        ctk.CTkButton(bar, text="Excel", width=70, height=30, command=self.export).grid(row=0, column=2, padx=(8, 0))
 
-        table_card = ctk.CTkFrame(bottom, corner_radius=12)
-        table_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
-        table_card.grid_columnconfigure(0, weight=1)
-        table_card.grid_rowconfigure(0, weight=1)
         ttk.Style(self).theme_use("clam")   # lets tksheet colour its scrollbars (same as the SC tab)
-        self.sheet = Sheet(table_card, headers=VIEW_HEADERS, data=[], show_row_index=False, show_top_left=False,
-                           font=("Segoe UI", 10, "normal"), header_font=("Meiryo UI", 10, "bold"),
-                           default_row_height=26, default_header_height=30)
+        self.sheet = Sheet(panel, headers=VIEW_HEADERS, data=[], show_row_index=False, show_top_left=False,
+                           font=("Segoe UI", 10, "normal"), header_font=("Meiryo UI", 10, "bold"), height=120,
+                           default_row_height=28, default_header_height=32)
         self.sheet.enable_bindings("single_select", "drag_select", "ctrl_select", "row_select",
                                    "column_width_resize", "double_click_column_resize", "arrowkeys", "copy",
                                    "select_all")
         self.sheet.set_column_widths(VIEW_WIDTHS)
-        self.sheet.grid(row=0, column=0, padx=12, pady=12, sticky="nsew")
+        self.sheet.grid(row=1, column=0, padx=14, sticky="nsew")
         self.sheet.bind("<<SheetSelect>>", self.on_select, add="+")
 
-        detail_card = ctk.CTkFrame(bottom, corner_radius=12)
-        detail_card.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-        detail_card.grid_columnconfigure(0, weight=1)
-        detail_card.grid_rowconfigure(1, weight=1)
-        ctk.CTkLabel(detail_card, text="Nội dung của dòng đang chọn:", font=ctk.CTkFont(weight="bold")
-                     ).grid(row=0, column=0, padx=15, pady=(10, 5), sticky="w")
-        ctk.CTkButton(detail_card, text="Copy", width=70, height=28, corner_radius=6,
-                      command=self.copy_detail).grid(row=0, column=1, padx=15, pady=(10, 5), sticky="e")
-        self.txt_detail = ctk.CTkTextbox(detail_card, wrap="word", corner_radius=8, border_width=1,
-                                         border_color="gray30", font=ctk.CTkFont(family="Meiryo UI", size=12))
-        self.txt_detail.grid(row=1, column=0, columnspan=2, padx=15, pady=(0, 15), sticky="nsew")
+        head = ctk.CTkFrame(panel, fg_color="transparent")
+        head.grid(row=2, column=0, padx=14, pady=(10, 6), sticky="ew")
+        head.grid_columnconfigure(0, weight=1)
+        section(head, "Nội dung dòng đang chọn").grid(row=0, column=0, sticky="w")
+        ghost_button(head, "Copy", self.copy_detail, width=70, height=28).grid(row=0, column=1)
+        self.txt_detail = ctk.CTkTextbox(panel, height=60, wrap="word", font=("Meiryo UI", 12))
+        self.txt_detail.grid(row=3, column=0, padx=14, pady=(0, 14), sticky="nsew")
 
     def apply_table_theme(self, mode):
         self.colors = c = TABLE_COLORS["Dark" if mode == "Dark" else "Light"]
@@ -867,7 +830,7 @@ class RinreiCheckTab(ctk.CTkFrame):
                 self.ui(self.set_status, "Lỗi.")
                 self.ui(messagebox.showerror, "Lỗi", err)
             finally:
-                self.after(0, lambda: (self.btn_start.configure(state="normal", text="▶ Kiểm tra"),
+                self.after(0, lambda: (self.btn_start.configure(state="normal", text="Kiểm tra"),
                                        self.btn_stop.configure(state="disabled")))
 
         threading.Thread(target=work, daemon=True).start()

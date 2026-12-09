@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import messagebox
 
 import customtkinter as ctk
+from layout.widgets import MUTED, SMALL, PageSwitch, PrimaryButton
 
 _APP_ROOT = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 TEMPLATE_DIR = _APP_ROOT / "driver" / "unei_templates"
@@ -27,8 +28,7 @@ def today_mmdd():
 
 
 def surface():
-    """Tab background as a (light, dark) pair. CTkTabview fixes "transparent" children to the colour
-    of the theme active when they were created, so they would stay dark after switching to light."""
+    """Background of a section card, for the frames inside it."""
     return ctk.ThemeManager.theme["CTkFrame"]["fg_color"]
 
 
@@ -40,7 +40,7 @@ class FileChecklist(ctk.CTkFrame):
     """A list of files where several can be ticked and removed. The caller owns the paths list."""
 
     def __init__(self, master, paths, **kwargs):
-        super().__init__(master, fg_color=surface(), **kwargs)
+        super().__init__(master, fg_color=surface(), height=1, **kwargs)   # no blank area while empty
         self.paths = paths
         self.boxes = []
         self.refresh()
@@ -51,6 +51,8 @@ class FileChecklist(ctk.CTkFrame):
         self.boxes = [ctk.CTkCheckBox(self, text=os.path.basename(path), height=22) for path in self.paths]
         for box in self.boxes:
             box.pack(anchor="w", pady=2)
+        if not self.boxes:
+            self.configure(height=1)   # Tk keeps the old height after the last row is gone
 
     def add(self, paths):
         for path in paths:
@@ -66,6 +68,21 @@ class FileChecklist(ctk.CTkFrame):
     def clear(self):
         self.paths.clear()
         self.refresh()
+
+
+class PageWithButton(ctk.CTkFrame):
+    """A page of PageSwitch that shows and hides its run button (in the footer) together with itself."""
+    action_bar = None
+
+    def grid(self, **kwargs):
+        super().grid(**kwargs)
+        if self.action_bar:
+            self.action_bar.grid()
+
+    def grid_remove(self):
+        super().grid_remove()
+        if self.action_bar:
+            self.action_bar.grid_remove()
 
 
 class UneiTool(ctk.CTkFrame):
@@ -86,62 +103,68 @@ class UneiTool(ctk.CTkFrame):
         self._on_done = self._on_error = None
 
         self.header_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.header_frame.grid(row=0, column=0, sticky="ew", padx=24, pady=(20, 6))
-        self.title_label = ctk.CTkLabel(
-            self.header_frame, text=title, font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold")
-        )
+        self.header_frame.grid(row=0, column=0, sticky="ew", padx=20, pady=(16, 10))
+        self.title_label = ctk.CTkLabel(self.header_frame, text=title, font=ctk.CTkFont(size=20, weight="bold"))
         self.title_label.pack(side="left")
 
-        self.footer_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.footer_frame.grid(row=2, column=0, sticky="ew", padx=24, pady=(4, 16))
+        # One card with everything about the run: status, progress and the run button of the page on show
+        self.footer_frame = ctk.CTkFrame(self, corner_radius=12)
+        self.footer_frame.grid(row=3, column=0, sticky="ew", padx=20, pady=(10, 16))
         self.footer_frame.grid_columnconfigure(0, weight=1)
-        self.progress_bar = ctk.CTkProgressBar(self.footer_frame, height=10, corner_radius=5)
-        self.progress_bar.set(0)
-        self.progress_bar.grid(row=0, column=0, sticky="ew")
         self.status = ctk.StringVar(value=ready_text)
-        ctk.CTkLabel(
-            self.footer_frame, textvariable=self.status, font=ctk.CTkFont(size=12), text_color="gray60", anchor="w"
-        ).grid(row=1, column=0, sticky="ew")
+        ctk.CTkLabel(self.footer_frame, textvariable=self.status, font=SMALL, text_color=MUTED, anchor="w", height=18
+                     ).grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 4))
+        self.progress_bar = ctk.CTkProgressBar(self.footer_frame, height=8)
+        self.progress_bar.set(0)
+        self.progress_bar.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 16))
 
     # --- layout ------------------------------------------------------------------------------
 
     def tabbed_body(self, tab_names):
-        """Tabs that scroll, so every field stays reachable in the smallest window."""
-        body = ctk.CTkTabview(self, corner_radius=12)
-        body.grid(row=1, column=0, sticky="nsew", padx=24)
+        """Pages that scroll, so every field stays reachable in the smallest window."""
+        body = PageSwitch(self)
+        body.grid(row=1, column=0, sticky="w", padx=20, pady=(0, 10))
+        self.grid_rowconfigure(1, weight=0)
+        self.grid_rowconfigure(2, weight=1)
         for name in tab_names:
-            body.add(name)
+            frame = PageWithButton(self, fg_color="transparent")
+            frame.grid(row=2, column=0, sticky="nsew", padx=(20, 8))
+            frame.action_bar = ctk.CTkFrame(self.footer_frame, fg_color=surface())
+            frame.action_bar.grid(row=0, column=1, rowspan=2, padx=(0, 14), pady=12)
+            body.add(name, frame)
+        body.show(tab_names[0])
         return body, self.fresh_pages(body, tab_names)
 
     def fresh_pages(self, body, tab_names):
-        """Empty the tabs, ready to be filled. Keeping the tabview also keeps the tab on show."""
+        """Empty the pages, ready to be filled. Keeping the switch also keeps the page on show."""
         self.run_buttons = []
         pages = []
         for name in tab_names:
-            for child in body.tab(name).winfo_children():
+            frame = body.pages[name]
+            for child in (*frame.winfo_children(), *frame.action_bar.winfo_children()):
                 child.destroy()
-            # The run button stays outside the scrolling area, so it is always in view.
-            action_bar = ctk.CTkFrame(body.tab(name), fg_color=surface())
-            action_bar.pack(side="bottom", fill="x")
-            page = ctk.CTkScrollableFrame(body.tab(name), fg_color=surface())
+            page = ctk.CTkScrollableFrame(frame, fg_color="transparent", corner_radius=0)
             page.pack(fill="both", expand=True)
-            page.action_bar = action_bar
+            page.action_bar = frame.action_bar
             pages.append(page)
         return pages
 
     @staticmethod
     def section(parent, title):
-        card = ctk.CTkFrame(parent, fg_color=surface())
-        card.pack(fill="x", padx=2, pady=2)
+        card = ctk.CTkFrame(parent, fg_color=surface(), corner_radius=12)
+        card.pack(fill="x", padx=(0, 6), pady=(0, 10))
         card.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(card, text=title, font=ctk.CTkFont(size=13, weight="bold")).grid(
-            row=0, column=0, columnspan=3, sticky="w", padx=14, pady=(8, 2)
+        ctk.CTkLabel(card, text=title, font=ctk.CTkFont(size=14, weight="bold")).grid(
+            row=0, column=0, columnspan=3, sticky="w", padx=14, pady=(10, 4)
         )
+        ctk.CTkFrame(card, fg_color=surface(), width=1, height=6).grid(row=99, column=0)   # space below the last row
         return card
 
     @staticmethod
     def file_row(card, row, label, variable, button_text, command):
-        ctk.CTkLabel(card, text=label, font=ctk.CTkFont(size=12)).grid(row=row, column=0, sticky="w", padx=(14, 8), pady=4)
+        ctk.CTkLabel(card, text=label, font=ctk.CTkFont(size=12), anchor="w", width=180 if label else 0).grid(
+            row=row, column=0, sticky="w", padx=(14, 8 if label else 0), pady=4
+        )
         ctk.CTkEntry(card, textvariable=variable, height=32, corner_radius=8).grid(row=row, column=1, sticky="ew", pady=4)
         ctk.CTkButton(card, text=button_text, width=90, height=32, corner_radius=8, command=command).grid(
             row=row, column=2, padx=(8, 14), pady=4
@@ -149,7 +172,9 @@ class UneiTool(ctk.CTkFrame):
 
     @staticmethod
     def value_row(card, row, label, variable, note="", width=80):
-        ctk.CTkLabel(card, text=label, font=ctk.CTkFont(size=12)).grid(row=row, column=0, sticky="w", padx=(14, 8), pady=4)
+        ctk.CTkLabel(card, text=label, font=ctk.CTkFont(size=12), anchor="w", width=180 if label else 0).grid(
+            row=row, column=0, sticky="w", padx=(14, 8 if label else 0), pady=4
+        )
         holder = ctk.CTkFrame(card, fg_color=surface())
         holder.grid(row=row, column=1, columnspan=2, sticky="ew", padx=(0, 14), pady=4)
         entry = ctk.CTkEntry(holder, textvariable=variable, height=32, corner_radius=8, width=width)
@@ -158,21 +183,17 @@ class UneiTool(ctk.CTkFrame):
         else:
             entry.pack(side="left", fill="x", expand=True)
         if note:
-            ctk.CTkLabel(holder, text=note, font=ctk.CTkFont(size=12), text_color="gray60").pack(side="left", padx=8)
+            ctk.CTkLabel(holder, text=note, font=ctk.CTkFont(size=12), text_color=MUTED).pack(side="left", padx=8)
 
     @staticmethod
     def note(card, row, text):
-        ctk.CTkLabel(card, text=text, justify="left", anchor="w", font=ctk.CTkFont(size=12)).grid(
-            row=row, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 8)
+        ctk.CTkLabel(card, text=text, justify="left", anchor="w", font=ctk.CTkFont(size=12), text_color=MUTED).grid(
+            row=row, column=0, columnspan=3, sticky="w", padx=14, pady=(0, 6)
         )
 
     def run_button(self, page, text, command):
-        button = ctk.CTkButton(
-            page.action_bar, text=text, height=42, corner_radius=8, command=command,
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"), fg_color="#10b981", hover_color="#059669",
-            state="disabled" if self.running else "normal",
-        )
-        button.pack(fill="x", padx=8, pady=(6, 4))
+        button = PrimaryButton(page.action_bar, text=text, width=220, command=command, state="disabled" if self.running else "normal")
+        button.pack()
         self.run_buttons.append(button)
         return button
 
