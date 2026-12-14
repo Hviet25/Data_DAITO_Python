@@ -51,6 +51,7 @@ IMAGE_MAX_BYTES = 25 * 1024 * 1024
 IMAGE_SIZE = 598
 
 PAGE_TIMEOUT = 10            # giây chờ 1 trang (fetch hoặc render)
+RESTOCK_PROBE_EVERY = 20     # đang render trang: cứ N mã thử fetch lại 1 lần, đọc được bảng thì quay về fetch
 RESTOCK_NO_TABLE_GRACE = 2.5 # có tên SP nhưng chưa có bảng: chờ thêm rồi mới kết luận "không có bảng"
 RESTOCK_EMPTY_PAGE = 5       # trang không có tên lẫn bảng sau N giây → mã không tồn tại
 STOCK_FOLDER = "IDATEN_STOCK"
@@ -591,7 +592,9 @@ class IdatenTab(ctk.CTkFrame):
         #   "unknown" – chưa biết: fetch trước, thiếu thì render để so sánh
         self.product_mode = "unknown"
         self.restock_mode = "unknown"
-        self.recover_streak = 0           # số lần khôi phục phiên liên tiếp chưa đọc được trang nào
+        self.frame_reads = 0              # số mã đã đọc bằng render kể từ lúc chuyển sang render
+        self.probe_fetch = False          # vừa khôi phục phiên: mã kế tiếp thử fetch lại trước
+        self.recover_streak = 0          # số lần khôi phục phiên liên tiếp chưa đọc được trang nào
         self.credentials = ("", "")       # ID/Password của lần đăng nhập (chỉ trong bộ nhớ) để tự đăng nhập lại
         self.otp_request = None           # {"event", "code"} khi đang chờ người dùng nhập OTP lúc đăng nhập lại
         self.stock_stats = {"start": 0.0, "done": 0}
@@ -1083,6 +1086,7 @@ class IdatenTab(ctk.CTkFrame):
             raise SessionExpiredError("Không đăng nhập lại được IDATEN. Hãy đăng nhập lại.")
         if self.session is not None:
             self.sync_cookies()
+        self.probe_fetch = True           # phiên mới: fetch thường đọc lại được → thử trước khi render
         self.say("✓ Đã tiếp tục phiên IDATEN, chạy tiếp.")
 
     def visible(self, by, value):
@@ -1949,29 +1953,54 @@ class IdatenTab(ctk.CTkFrame):
           "fetch"   – bảng có sẵn trong HTML: trình duyệt fetch + DOMParser, không render (nhanh)
           "frame"   – bảng cần JavaScript: mở trang bằng driver.get và chờ render
           "unknown" – chưa gặp bảng: fetch trước, không thấy bảng thì xác nhận bằng render
+        Đang render thì vẫn thử fetch lại ngay sau khi khôi phục phiên và cứ RESTOCK_PROBE_EVERY mã 1 lần:
+        fetch đọc được bảng → quay về fetch.
         """
         url = self.create_url(code)
 
         def final(r):
             return r["status"] in ("product_page", "login_required", "not_found")
 
+        def has_table(r):
+            return r["status"] == "product_page" and r["tableFound"]
+
         if self.restock_mode == "frame":
+            self.frame_reads += 1
+            if self.probe_fetch or self.frame_reads % RESTOCK_PROBE_EVERY == 0:
+                why = "sau khi khôi phục phiên" if self.probe_fetch else f"thử lại sau {self.frame_reads} mã"
+                self.probe_fetch = False
+                fetched = self.restock_via_fetch(url)
+                if has_table(fetched):
+                    self.set_restock_mode("fetch", f"fetch đọc lại được bảng, {why}")
+                    return fetched
+                if fetched["status"] == "login_required":
+                    return fetched
             framed = self.restock_via_driver(url)
             return framed if final(framed) else self.restock_via_fetch(url)
         fetched = self.restock_via_fetch(url)
-        if fetched["status"] == "product_page" and fetched["tableFound"]:
-            self.restock_mode = "fetch"
+        if has_table(fetched):
+            self.set_restock_mode("fetch", "bảng có sẵn trong HTML")
             return fetched
         if fetched["status"] == "login_required":
             return fetched
         if self.restock_mode == "fetch" and final(fetched):
             return fetched              # bảng vốn có trong HTML: "không có bảng" là kết quả thật
         framed = self.restock_via_driver(url)
-        if framed["status"] == "product_page" and framed["tableFound"]:
-            self.restock_mode = "frame"
+        # Chỉ chuyển sang render khi fetch ĐỌC ĐƯỢC trang mà thiếu bảng, còn render thì có bảng.
+        # Fetch lỗi tạm thời (timeout, mạng, phiên vừa hết) thì chỉ render mã này, giữ nguyên cách đọc
+        if has_table(framed) and fetched["status"] == "product_page":
+            self.set_restock_mode("frame", "fetch không thấy bảng nhưng render có")
         if final(framed):
             return framed
         return fetched if final(fetched) else framed
+
+    def set_restock_mode(self, mode, why):
+        if mode == self.restock_mode:
+            return
+        self.restock_mode = mode
+        self.frame_reads = 0
+        label = {"fetch": "đọc nhanh (fetch)", "frame": "render trang"}[mode]
+        self.log_stock(f"↻ Cách đọc → {label} ({why}).")
 
     def restock_via_fetch(self, url):
         r = self.page_fetch(url, "restock")

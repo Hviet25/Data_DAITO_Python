@@ -19,14 +19,14 @@ from openpyxl.utils import get_column_letter
 from layout.widgets import (BLUE_TEXT, ERROR_TEXT, MUTED, OK_TEXT, WARN_TEXT, FilePicker, LogBox, PageSwitch, PrimaryButton,
                             Segmented, TileRow, WrapLabel, caption, ghost_button, page_header, run_async, section,
                             side_panel)
-from tabs.idaten_tool import STOCK_TILES, IdatenTab, is_keppin, normalize_code
+from tabs.idaten_tool import STOCK_TILES, IdatenTab, find_resource, is_keppin, normalize_code
 
 # ----------------------------------------------------------------------
 # Cấu hình
 # ----------------------------------------------------------------------
 # Mã nhà cung cấp có sẵn: chỉ dùng để đặt tên file kết quả. Mã thêm bằng nút + lưu ở SUPPLIERS_FILE.
 SUPPLIERS = ["428", "240", "498"]
-OWN_TAB_SUPPLIERS = {"662": "662 - Daiwabo", "646": "646 - Kudaku"}      # NCC có logic riêng → không xử lý ở tab Chung
+OWN_TAB_SUPPLIERS = {"662": "662 - Daiwabo", "646": "646 - Kudaku", "62": "62 - 山善"}      # NCC có logic riêng → không xử lý ở tab Chung
 SUPPLIERS_FILE = Path(os.environ.get("APPDATA") or Path.home()) / "DATA_DAITO" / "keppin_suppliers.json"
 SUPPLIER_RE = re.compile(r"^[0-9A-Za-z_-]{1,20}$")
 
@@ -259,8 +259,9 @@ class KeppinHanbaiTab(ctk.CTkFrame):
         self.switch = PageSwitch(head)
         self.switch.grid(row=0, column=1, rowspan=2, sticky="e")
         self.general_tab, self.daiwabo_tab, self.kudaku_tab = GeneralTab(self), DaiwaboTab(self), KudakuTab(self)
+        self.yamazen_tab = YamazenTab(self)
         for name, tab in (("Chung", self.general_tab), (OWN_TAB_SUPPLIERS["662"], self.daiwabo_tab),
-                          (OWN_TAB_SUPPLIERS["646"], self.kudaku_tab)):
+                          (OWN_TAB_SUPPLIERS["646"], self.kudaku_tab), (OWN_TAB_SUPPLIERS["62"], self.yamazen_tab)):
             tab.grid(row=1, column=0, padx=20, pady=(0, 16), sticky="nsew")
             self.switch.add(name, tab)
         self.switch.show("Chung")
@@ -896,3 +897,110 @@ class KudakuTab(ctk.CTkFrame):
         self.busy = True
         self.update_button()
         run_async(self, work, done)
+
+
+# ----------------------------------------------------------------------
+# NCC 62 - 山善: file JP là danh sách mã 廃番 → điền vào template EDI
+# ----------------------------------------------------------------------
+YAMAZEN_TEMPLATE = "driver/keppin_hanbai_templates/management_62.csv"
+YAMAZEN_JP_CODE = "product_code"
+YAMAZEN_EDI_CODE = "商品コード"
+YAMAZEN_STATUS = "廃番"
+
+
+def read_yamazen_template():
+    """Tiêu đề + mã hoá + định dạng CSV của template EDI 62 (bỏ các dòng trống có sẵn trong template)."""
+    path = find_resource(YAMAZEN_TEMPLATE)
+    if not path:
+        raise FileNotFoundError(f"Không tìm thấy template {YAMAZEN_TEMPLATE}.")
+    template = read_source_file(path)
+    require_columns(template, "template", [STATUS_COLUMN, YAMAZEN_EDI_CODE, "仕入先コード"])
+    return template
+
+
+def read_yamazen_file(path):
+    """File JP: mỗi dòng 1 mã ở cột product_code. Bỏ ô trống và mã trùng, giữ thứ tự."""
+    jp = read_source_file(path)
+    require_columns(jp, "JP", [YAMAZEN_JP_CODE])
+    codes, blank = [], 0
+    for row in jp["rows"]:
+        code = normalize_code(row[YAMAZEN_JP_CODE])
+        if code:
+            codes.append(code)
+        else:
+            blank += 1
+    unique = list(dict.fromkeys(codes))
+    return {**jp, "codes": unique, "blank": blank, "duplicates": len(codes) - len(unique)}
+
+
+def write_yamazen(template, codes, folder, supplier):
+    """Ghi theo đúng cột / mã hoá của template: 商品コード = mã, 仕入先コード = NCC, ステータス = 廃番, 期日指定 = hôm nay."""
+    path = str(Path(folder) / f"{supplier}_{YAMAZEN_STATUS}_{datetime.now():%d%m%Y}.csv")
+    headers = template["headers"]
+    today = f"{datetime.now():%Y-%m-%d}"
+    with open(path, "w", encoding=template["encoding"] or "cp932", newline="") as f:
+        writer = csv.writer(f, dialect=template["dialect"] or csv.excel, lineterminator="\r\n")
+        writer.writerow(headers)
+        for code in codes:
+            row = dict.fromkeys(headers, "")
+            row.update({YAMAZEN_EDI_CODE: code, "仕入先コード": supplier, STATUS_COLUMN: YAMAZEN_STATUS, DATE_COLUMN: today})
+            writer.writerow([row[h] for h in headers])
+    return path
+
+
+class YamazenTab(ctk.CTkFrame):
+    """NCC 62 - 山善: mọi mã trong file JP (cột product_code) → dòng EDI 廃番 theo template management_62.csv."""
+    SUPPLIER = "62"
+
+    def __init__(self, master, **kwargs):
+        super().__init__(master, fg_color="transparent", **kwargs)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        left = side_panel(self, 290)
+        left.grid(row=0, column=0, sticky="ns")
+        left.grid_rowconfigure(3, weight=1)
+        section(left, "File").grid(row=0, column=0, padx=14, pady=(12, 4), sticky="ew")
+        self.pick_jp = FilePicker(left, "File JP", read_yamazen_file, self.refresh_preview)
+        self.pick_jp.grid(row=1, column=0, padx=14, sticky="ew")
+        WrapLabel(left, text=f"product_code (JP) → {YAMAZEN_EDI_CODE}, 仕入先コード = {self.SUPPLIER}, "
+                             f"ステータス = {YAMAZEN_STATUS}, 期日指定 = hôm nay. Ghi theo template management_62.csv, "
+                             f"lưu cạnh file JP.").grid(row=2, column=0, padx=14, pady=(10, 0), sticky="ew")
+        self.btn_start = PrimaryButton(left, text="Xuất file EDI", command=self.start)
+        self.btn_start.grid(row=4, column=0, padx=14, pady=14, sticky="ew")
+
+        right = ctk.CTkFrame(self, corner_radius=12)
+        right.grid(row=0, column=1, padx=(12, 0), sticky="nsew")
+        right.grid_columnconfigure(0, weight=1)
+        right.grid_rowconfigure(2, weight=1)
+        section(right, "Mã trong file JP").grid(row=0, column=0, padx=14, pady=(12, 4), sticky="ew")
+        self.tiles = TileRow(right, [("codes", f"Mã sẽ chuyển {YAMAZEN_STATUS}", ERROR_TEXT, "Cột product_code"),
+                                     ("skipped", "Bỏ qua", None, "Ô trống / mã trùng")])
+        self.tiles.grid(row=1, column=0, padx=14, pady=(0, 12), sticky="ew")
+        self.txt_log = LogBox(right)
+        self.txt_log.grid(row=2, column=0, padx=14, pady=(0, 14), sticky="nsew")
+        self.refresh_preview()
+
+    def refresh_preview(self):
+        jp = self.pick_jp.data
+        self.tiles.clear()
+        if jp:
+            self.tiles.set(codes=len(jp["codes"]), skipped=jp["blank"] + jp["duplicates"])
+            self.tiles.note(skipped=f"{jp['blank']:,} ô trống · {jp['duplicates']:,} mã trùng")
+        self.btn_start.configure(state="normal" if jp and jp["codes"] else "disabled")
+
+    def start(self):
+        if not check_pickers(self.pick_jp):
+            return
+        codes = self.pick_jp.data["codes"]
+        try:
+            path = write_yamazen(read_yamazen_template(), codes, Path(self.pick_jp.path).parent, self.SUPPLIER)
+        except Exception as e:
+            self.txt_log.add(f"Lỗi: {type(e).__name__}: {e}")
+            messagebox.showerror("Lỗi", f"Xử lý thất bại:\n{e}")
+            return
+        lines = [f"=== NCC {self.SUPPLIER} · {datetime.now():%Y-%m-%d %H:%M}"] + codes[:50]
+        if len(codes) > 50:
+            lines.append(f"... và {len(codes) - 50:,} mã khác")
+        self.txt_log.add("\n".join(lines + [f"Đã xuất {len(codes):,} mã {YAMAZEN_STATUS}", f"File kết quả: {path}"]))
+        messagebox.showinfo("Hoàn tất", f"Đã xuất {len(codes):,} mã {YAMAZEN_STATUS}.\n\nFile:\n{path}")

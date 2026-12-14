@@ -1,11 +1,10 @@
-"""Look of the whole app (macOS-like, dark only): colours, customtkinter defaults, title bar, animation.
+"""Look of the whole app (macOS-like, dark only): colours, customtkinter defaults, title bar.
 
 Change a colour here and every tool follows. Tools should not set their own button / panel colours:
 a plain CTkButton is the grey secondary button, layout.widgets.PrimaryButton is the blue main action.
 """
 import ctypes
 import sys
-import time
 
 import customtkinter as ctk
 
@@ -106,27 +105,6 @@ def style_title_bar(window):
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value))
 
 
-# ----------------------------------------------------------------------
-# Animation
-# ----------------------------------------------------------------------
-def animate(widget, step, ms=160):
-    """Call step(0..1, easing out) until ms have passed. A new animation on the same widget replaces the old one."""
-    turn = widget.animation_turn = object()
-    start = time.perf_counter()
-
-    def tick():
-        if widget.animation_turn is not turn or not widget.winfo_exists():
-            return
-        t = min(1.0, (time.perf_counter() - start) * 1000 / ms)
-        step(1 - (1 - t) ** 3)
-        if t < 1:
-            widget.after(12, tick)
-    tick()
-
-
 def _rgb(color):
     return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
 
-
-def mix(a, b, t):
-    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(_rgb(a), _rgb(b)))

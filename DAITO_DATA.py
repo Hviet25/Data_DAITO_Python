@@ -1,7 +1,7 @@
 import customtkinter as ctk
 from layout.main_layout import create_main_layout
 from layout.sidebar import create_sidebar
-from layout.theme import animate, apply_theme, style_title_bar
+from layout.theme import apply_theme, style_title_bar
 from layout.general_tool import GENERAL_TOOLS
 from layout.task_tool import TASK_TOOLS
 from layout.unei_tool import UNEI_TOOLS
@@ -13,7 +13,6 @@ ctk.set_default_color_theme("blue")  # base values, the app's own look is in lay
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.attributes("-alpha", 0)  # hidden while the tools are being built, see fade_in
         apply_theme(self)
 
         self.title("DATA DAITO")
@@ -33,10 +32,6 @@ class App(ctk.CTk):
 
         self.toggle_group("general")
         style_title_bar(self)
-        self.after(50, self.fade_in)
-
-    def fade_in(self):
-        animate(self, lambda t: self.attributes("-alpha", t), ms=200)
 
     def show_tool(self, group, name):
         tool = self.tools[group][name]
