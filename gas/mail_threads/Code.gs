@@ -16,6 +16,10 @@
  * Security:
  *  - Only threads that match the watch list (Settings tab) are ever read / shown. A thread that is not in the
  *    Threads tab can never be opened through the page.
+ *  - Mailboxes per person: a member sees ONLY the conversations of the labels ("Hộp thư" tab: SC, CS, Shiire...)
+ *    ticked for them in the members screen (Users tab, last column). Nothing ticked = nothing. A new label is seen
+ *    by admins only until it is ticked for someone. Checked on the server on every call (list, live updates,
+ *    search, detail, mail, files, status changes) - the page never receives a conversation it may not show.
  *  - Mail CONTENT (body, files) is only for people with "Xem nội dung mail" = TRUE in the Users tab (the mail
  *    account always). Everyone else sees the tracking table only (what exactly: Settings -> limitedView).
  *    Every time someone opens mail content it is written to the "Truy cập" tab.
@@ -43,7 +47,7 @@
  *    changes shape.
  */
 
-const APP_VERSION = '3.3';
+const APP_VERSION = '3.4';
 const TAB = {SETTINGS: 'Settings', USERS: 'Users', THREADS: 'Threads', EVENTS: 'Events', CURRENT: 'Hiện trạng', LOG: 'Log',
              ACCESS: 'Truy cập', SECURITY: 'Bảo mật', ADMIN: 'Quản trị', BOXES: 'Hộp thư'};
 
@@ -83,7 +87,8 @@ const EVENT_HEAD = ['id', 'Thời gian (server)', 'Email', 'Trạng thái', 'Ghi
                     'status_at', 'client_at', 'PC'];
 const CURRENT_HEAD = ['Cập nhật', 'Trạng thái', 'Tiêu đề', 'Ghi chú', 'Người sửa', 'thread_key', 'ids', 'at'];
 const USER_HEAD = ['Email', 'Khóa cá nhân (tool máy tính)', 'Đang dùng (TRUE/FALSE)', 'Vai trò (admin / member)', 'Tên hiển thị',
-                   'Xem nội dung mail (TRUE/FALSE)', 'Đổi trạng thái / ghi chú (TRUE/FALSE)'];
+                   'Xem nội dung mail (TRUE/FALSE)', 'Đổi trạng thái / ghi chú (TRUE/FALSE)',
+                   'Hộp thư được xem (nhãn, cách nhau bởi dấu phẩy; admin xem tất cả)'];   // 3.4: at the END
 const CACHE_CHUNK = 30000;   // characters per CacheService value (a value may be 100 KB; Japanese = 3 bytes a character)
 
 // Threads: one row per Gmail conversation (written by the sync, read by the page)
@@ -145,7 +150,7 @@ function setup() {
   const users = tab_(ss, TAB.USERS, USER_HEAD);
   users.getRange(1, 1, 1, USER_HEAD.length).setValues([USER_HEAD]);  // older installs: adds the new columns
   if (users.getLastRow() < 2) {
-    users.getRange(2, 1, 1, USER_HEAD.length).setValues([[owner_(), '', true, 'admin', '', true, true]]);
+    users.getRange(2, 1, 1, USER_HEAD.length).setValues([[owner_(), '', true, 'admin', '', true, true, '']]);
   }
   tab_(ss, TAB.ADMIN, ['Thời gian', 'Quản trị viên', 'Tài khoản', 'Thay đổi']);
   tab_(ss, TAB.ACCESS, ['Thời gian', 'Người xem', 'threadId', 'Tiêu đề', 'Tệp']);
@@ -315,25 +320,42 @@ function owner_() {
  */
 function users_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('users:v2');
+  const hit = cache.get('users:v3');
   if (hit) {
     try { return JSON.parse(hit); } catch (e) { /* read again */ }
   }
   const sh = SpreadsheetApp.getActive().getSheetByName(TAB.USERS);
   const yes = v => v === true || String(v).trim().toUpperCase() === 'TRUE';
-  const list = !sh || sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, USER_HEAD.length).getValues()
+  const width = sh ? Math.min(USER_HEAD.length, sh.getMaxColumns()) : 0;
+  const list = !sh || sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues()
     .filter(r => String(r[0]).trim())
     .map(r => ({email: String(r[0]).trim().toLowerCase(), key: String(r[1] || ''),
                 active: String(r[2]).toUpperCase() !== 'FALSE', role: String(r[3]).trim().toLowerCase() === 'admin' ? 'admin' : 'member',
                 name: String(r[4] || '').trim(),
                 content: yes(r[5]),                                                        // only an explicit TRUE
-                edit: String(r[6]).trim() === '' ? true : yes(r[6])}));                   // empty = may change status
-  try { cache.put('users:v2', JSON.stringify(list), 60); } catch (e) { /* too big: read every time */ }
+                edit: String(r[6]).trim() === '' ? true : yes(r[6]),                     // empty = may change status
+                boxes: grantList_(r[7])}));                                                // empty = no mailbox
+  try { cache.put('users:v3', JSON.stringify(list), 60); } catch (e) { /* too big: read every time */ }
   return list;
 }
 
 function usersChanged_() {
-  CacheService.getScriptCache().remove('users:v2');
+  CacheService.getScriptCache().remove('users:v3');
+}
+
+/** 'SC, CS' -> ['SC', 'CS'] (labels a member may see; duplicates ignored whatever the case). */
+function grantList_(v) {
+  const list = String(v == null ? '' : v).split(/[,;\n]+/).map(cleanLabel_).filter(Boolean);
+  return list.filter((l, i) => list.findIndex(x => x.toLowerCase() === l.toLowerCase()) === i);
+}
+
+/** Users tab wide enough for the 3.4 column, with its header (older installs). */
+function usersSheet_(ss) {
+  const sh = ss.getSheetByName(TAB.USERS) || tab_(ss, TAB.USERS, USER_HEAD);
+  if (sh.getMaxColumns() < USER_HEAD.length) sh.insertColumnsAfter(sh.getMaxColumns(), USER_HEAD.length - sh.getMaxColumns());
+  const head = sh.getRange(1, USER_HEAD.length);
+  if (!String(head.getValue()).trim()) head.setValue(USER_HEAD[USER_HEAD.length - 1]);
+  return sh;
 }
 
 /**
@@ -349,7 +371,7 @@ function me_() {
   const owner = owner_();
   if (email === owner) {
     const o = users_().filter(x => x.email === email)[0];
-    return {email: email, admin: true, content: true, edit: true, owner: true, name: o && o.name || ''};
+    return {email: email, admin: true, content: true, edit: true, owner: true, name: o && o.name || '', boxes: []};
   }
   if (!domainAllowed_(email)) {
     security_(email, 'sai tên miền');
@@ -360,7 +382,8 @@ function me_() {
     security_(email, u ? 'đã bị tắt' : 'không có trong Users');
     throw err_('E_NOT_ALLOWED', email);
   }
-  const me = {email: email, admin: u.role === 'admin', content: u.content, edit: u.edit, owner: false, name: u.name};
+  const me = {email: email, admin: u.role === 'admin', content: u.content, edit: u.edit, owner: false, name: u.name,
+              boxes: u.boxes || []};
   rate_(me, 'api', 240, 60);
   return me;
 }
@@ -863,7 +886,7 @@ function apiBootstrap() {
   const view = me.content ? 'full' : cfg.limitedView;
   const limited = !me.content && cfg.limitedView === 'status';
   const labels = labelsOf_(boxes_());
-  const sig = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(labels)));
+  const sig = md5_(JSON.stringify(labels));
   // unchanged since the last load -> from the cache (APP_VERSION in the key: new code never reads an old shape)
   const key = 'boot:' + APP_VERSION + ':' + (limited ? 'masked' : 'all') + ':' + pulse + ':' + sig;
   let threads = cacheGetBig_(key);
@@ -871,10 +894,20 @@ function apiBootstrap() {
     threads = threadList_(ss, cfg, limited, labels);
     cachePutBig_(key, threads, 600);
   }
+  // members: only the conversations of the labels ticked for them (label indexes renumbered for their own list)
+  const allow = allowedIdx_(me, labels);
+  let shown = labels, watch = cfg.watch;
+  if (allow) {
+    threads = threads.filter(r => r.bx.some(i => allow.indexOf(i) >= 0))
+      .map(r => Object.assign({}, r, {bx: r.bx.map(i => allow.indexOf(i)).filter(i => i >= 0)}));
+    shown = allow.map(i => labels[i]);
+    watch = unique_([].concat.apply([], shown.map(l => l.addrs)));
+  }
   return {
-    me: me, version: APP_VERSION, sheetUrl: me.owner ? ss.getUrl() : '',
-    view: view, statuses: Object.keys(STATUS), labels: labels.map(l => l.label),
-    settings: {watch: me.content || cfg.limitedView !== 'status' ? cfg.watch : [], syncMinutes: cfg.syncMinutes},
+    me: {email: me.email, admin: me.admin, content: me.content, edit: me.edit, owner: me.owner, name: me.name},
+    version: APP_VERSION, sheetUrl: me.owner ? ss.getUrl() : '',
+    view: view, statuses: Object.keys(STATUS), labels: shown.map(l => l.label), noBoxes: !!allow && !allow.length,
+    settings: {watch: me.content || cfg.limitedView !== 'status' ? watch : [], syncMinutes: cfg.syncMinutes},
     lastSync: Number(props.getProperty('lastSync') || 0), syncing: !!props.getProperty('syncJob'),
     pulse: pulse, threads: threads,
   };
@@ -891,14 +924,65 @@ function labelsOf_(boxes) {
   return out;
 }
 
+/** The watched addresses of a conversation (rows synced before 3.3: the last mail's people until the next sync). */
+function peopleOf_(t) {
+  return t.hits && t.hits.length ? t.hits : addrs_([t.lastFrom, t.lastTo, t.lastCc].join(' '));
+}
+
+/** Indexes (in labels) of the labels a person may see; null = everything (admins and the mail account). */
+function allowedIdx_(me, labels) {
+  if (me.admin) return null;
+  const want = (me.boxes || []).map(l => String(l).toLowerCase());
+  return labels.map((l, i) => want.indexOf(l.label.toLowerCase()) >= 0 ? i : -1).filter(i => i >= 0);
+}
+
+function canSee_(me, t) {
+  if (me.admin) return true;
+  const labels = labelsOf_(boxes_());
+  const people = peopleOf_(t);
+  return allowedIdx_(me, labels).some(i => people.some(matcher_(labels[i].addrs)));
+}
+
+/** A conversation outside the person's mailboxes answers exactly like one that does not exist. */
+function needSee_(me, t) {
+  if (!canSee_(me, t)) {
+    security_(me.email, 'mở hội thoại ngoài hộp thư được cấp');
+    throw err_('E_NOT_FOUND');
+  }
+}
+
+/** {threadId: true} of the conversations a member may see; null = all. Cached until a sync / label change. */
+function visibleIds_(ss, me) {
+  if (me.admin) return null;
+  const labels = labelsOf_(boxes_());
+  const allow = allowedIdx_(me, labels);
+  const set = Object.create(null);
+  if (!allow.length) return set;
+  const mine = allow.map(i => labels[i]);
+  const key = 'vis:' + APP_VERSION + ':' + (PropertiesService.getScriptProperties().getProperty('lastSave') || '0') + ':' +
+    md5_(JSON.stringify(mine));
+  let list = cacheGetBig_(key);
+  if (!Array.isArray(list)) {
+    const tests = mine.map(l => matcher_(l.addrs));
+    const store = loadThreads_(ss, true);
+    list = store.order.filter(id => { const p = peopleOf_(store.map[id]); return tests.some(test => p.some(test)); });
+    cachePutBig_(key, list, 3600);
+  }
+  list.forEach(id => { set[id] = true; });
+  return set;
+}
+
+function md5_(text) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8));
+}
+
 function threadList_(ss, cfg, limited, labels) {
   const store = loadThreads_(ss, true);
   const marks = marks_(ss, store);
   const tests = labels.map(l => matcher_(l.addrs));
   return store.order.map(id => {
     const t = store.map[id], m = marks[id] || {};
-    // rows synced before 3.3 have no "hits" until the next sync: the last mail's people meanwhile
-    const people = t.hits.length ? t.hits : addrs_([t.lastFrom, t.lastTo, t.lastCc].join(' '));
+    const people = peopleOf_(t);
     const status = isStatus_(m.status) ? m.status : 'new';
     const reopened = (status === 'done' || status === 'wait') && !t.oursLast && t.lastAt / 1000 > (m.status_at || 0);
     const row = {
@@ -938,7 +1022,7 @@ function pulse_(ss, props) {
  * reload = new mail / too much changed: the page loads the list again (from the server cache, fast).
  */
 function apiPoll(save, ev) {
-  me_();
+  const me = me_();
   const ss = SpreadsheetApp.getActive(), props = PropertiesService.getScriptProperties();
   const sh = ss.getSheetByName(TAB.EVENTS);
   const curSave = props.getProperty('lastSave') || '0', curEv = sh ? sh.getLastRow() : 0;
@@ -956,6 +1040,13 @@ function apiPoll(save, ev) {
               status_at: Number(r[8]) || 0, at: Number(r[9]) || (r[1] instanceof Date ? r[1].getTime() / 1000 : 0),
               by: String(r[2] || ''), pc: String(r[10] || '')};
     }).filter(e => e.status);
+    const vis = out.events.length ? visibleIds_(ss, me) : null;
+    if (vis) {
+      const known = threadIdSet_(ss);
+      // a desktop-tool change carries Message-IDs only: the (filtered) list is loaded again instead
+      if (out.events.some(e => !known[e.tid])) { out.events = []; out.reload = true; return out; }
+      out.events = out.events.filter(e => vis[e.tid]);
+    }
   }
   return out;
 }
@@ -991,7 +1082,7 @@ function apiSearch(q) {
   const key = 'search:' + (props.getProperty('lastSave') || '0') + ':' +
     Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, q.toLowerCase(), Utilities.Charset.UTF_8));
   const cached = cache.get(key);
-  if (cached) return JSON.parse(cached);
+  if (cached) return visibleOnly_(ss, me, JSON.parse(cached));
   const known = threadIdSet_(ss);
   const query = '(' + q + ') ' + watchQuery_(cfg.watch);
   const ids = [], seen = Object.create(null);
@@ -1011,7 +1102,12 @@ function apiSearch(q) {
   }
   const out = {ids: ids, more: more};
   try { cache.put(key, JSON.stringify(out), 300); } catch (e) { /* too big for the cache: just not cached */ }
-  return out;
+  return visibleOnly_(ss, me, out);
+}
+
+function visibleOnly_(ss, me, res) {
+  const vis = visibleIds_(ss, me);
+  return vis ? {ids: res.ids.filter(id => vis[id]), more: res.more} : res;
 }
 
 /**
@@ -1026,6 +1122,7 @@ function apiSetStatus(threadId, status, note, noteOnly) {
   const ss = SpreadsheetApp.getActive();
   const t = threadRow_(ss, threadId);
   if (!t) throw err_('E_NOT_FOUND');
+  needSee_(me, t);
   const prev = markFor_(ss, t);
   const now = Date.now() / 1000;
   if (noteOnly) status = isStatus_(prev.status) ? prev.status : 'new';
@@ -1044,10 +1141,11 @@ function apiSetStatusMany(threadIds, status) {
   rate_(me, 'bulk', 20, 600);
   const ss = SpreadsheetApp.getActive();
   const store = loadThreads_(ss, true), marks = marks_(ss, store);
+  const vis = visibleIds_(ss, me);
   const now = Date.now() / 1000, out = {}, seen = Object.create(null);
   ids.forEach(id => {
     const t = store.map[id];
-    if (!t || seen[id]) return;
+    if (!t || seen[id] || (vis && !vis[id])) return;   // outside the person's mailboxes: skipped
     seen[id] = true;
     const prev = marks[id] || {};
     const ev = event_(t, status, prev.note || '', now, now);
@@ -1065,10 +1163,11 @@ function event_(t, status, note, statusAt, now) {
 }
 
 function apiHistory(threadId) {
-  me_();
+  const me = me_();
   const ss = SpreadsheetApp.getActive();
   const t = threadRow_(ss, validId_(threadId));
   if (!t) throw err_('E_NOT_FOUND');
+  needSee_(me, t);
   return history_(ss, t);
 }
 
@@ -1081,6 +1180,7 @@ function apiDetail(threadId) {
   const ss = SpreadsheetApp.getActive();
   const t = threadRow_(ss, validId_(threadId));
   if (!t) throw err_('E_NOT_FOUND');
+  needSee_(me, t);
   const cfg = settings_();
   const out = {history: history_(ss, t), msgs: null, mail: null, view: me.content ? 'full' : cfg.limitedView};
   if (me.content) {
@@ -1103,6 +1203,7 @@ function apiTree(threadId) {
   if (!me.content && cfg.limitedView === 'status') throw err_('E_STATUS_ONLY');
   const t = threadRow_(SpreadsheetApp.getActive(), validId_(threadId));
   if (!t) throw err_('E_NOT_FOUND');
+  needSee_(me, t);
   return treeOf_(t, cfg);
 }
 
@@ -1120,6 +1221,7 @@ function apiThread(threadId) {
   const ss = SpreadsheetApp.getActive();
   const t = threadRow_(ss, validId_(threadId));
   if (!t) throw err_('E_NOT_FOUND');  // never opens a thread outside the watch list
+  needSee_(me, t);
   const msgs = threadMessages_(t, settings_());
   if (!msgs) throw err_('E_GONE');
   access_(ss, me.email, t, '');
@@ -1157,7 +1259,7 @@ function threadMessages_(t, cfg) {
 function apiMail(threadId, messageId) {
   const me = me_();
   needContent_(me, 'mail', 150);
-  const m = watchedMessage_(threadId, messageId);
+  const m = watchedMessage_(threadId, messageId, me);
   return mailHtml_(m.getId(), m);
 }
 
@@ -1199,7 +1301,7 @@ function mailHtml_(messageId, m) {
 function apiFile(threadId, messageId, index) {
   const me = me_();
   needContent_(me, 'file', 40);
-  const m = watchedMessage_(threadId, messageId);
+  const m = watchedMessage_(threadId, messageId, me);
   const atts = m.getAttachments({includeInlineImages: false});
   // a whole number only: null, "", "1.5", "-1" are refused (Number(null) would be 0)
   const i = typeof index === 'number' ? index : typeof index === 'string' && /^\d{1,4}$/.test(index) ? Number(index) : -1;
@@ -1215,12 +1317,13 @@ function apiFile(threadId, messageId, index) {
   return {name: name, size: a.getSize(), data: Utilities.base64Encode(a.getBytes())};
 }
 
-/** A Gmail message, but only when it belongs to a thread in the Threads tab (= the watch list). */
-function watchedMessage_(threadId, messageId) {
+/** A Gmail message, but only when it belongs to a thread in the Threads tab (= the watch list) the person may see. */
+function watchedMessage_(threadId, messageId, me) {
   threadId = validId_(threadId);
   messageId = validId_(messageId);
   const t = threadRow_(SpreadsheetApp.getActive(), threadId);
   if (!t) throw err_('E_NOT_FOUND');
+  needSee_(me, t);
   let m = null;
   try { m = GmailApp.getMessageById(messageId); } catch (e) { m = null; }
   if (!m || m.getThread().getId() !== t.threadId || m.isDraft() || m.isInTrash()) throw err_('E_NOT_FOUND');
@@ -1256,13 +1359,14 @@ function usersView_(me) {
   const o = list.filter(u => u.email === owner)[0];
   const rows = list.filter(u => u.email !== owner).map(u => ({
     email: u.email, name: u.name, role: u.role, active: u.active, content: u.content, edit: u.edit, owner: false,
-    locked: u.email === me.email || (u.role === 'admin' && !me.owner)}));
+    boxes: u.boxes || [], locked: u.email === me.email || (u.role === 'admin' && !me.owner)}));
   rows.sort((a, b) => (a.role === b.role ? 0 : a.role === 'admin' ? -1 : 1) || a.email.localeCompare(b.email));
-  rows.unshift({email: owner, name: o && o.name || '', role: 'admin', active: true, content: true, edit: true, owner: true, locked: true});
-  return {users: rows, canGrantAdmin: !!me.owner, me: me.email};
+  rows.unshift({email: owner, name: o && o.name || '', role: 'admin', active: true, content: true, edit: true, owner: true,
+                boxes: [], locked: true});
+  return {users: rows, canGrantAdmin: !!me.owner, me: me.email, labels: labelsOf_(boxes_()).map(l => l.label)};
 }
 
-/** Add or change one member: {email, name, role, active, content, edit}. */
+/** Add or change one member: {email, name, role, active, content, edit, boxes: [label]}. */
 function apiSaveUser(u) {
   const me = admin_();
   if (!u || typeof u !== 'object' || Array.isArray(u)) throw err_('E_BAD_INPUT');
@@ -1275,19 +1379,23 @@ function apiSaveUser(u) {
   if (!me.owner && (role === 'admin' || (old && old.role === 'admin'))) throw err_('E_OWNER_ONLY');
   const next = {name: String(u.name == null ? '' : u.name).replace(/[\u0000-\u001F\u007F<>]/g, '').trim().slice(0, 60), role: role,
                 active: u.active === true, content: u.content === true, edit: u.edit === true};
+  // mailboxes: only labels that exist now, written as the "Hộp thư" tab spells them
+  const want = Array.isArray(u.boxes) ? u.boxes.map(x => String(x).toLowerCase()) : [];
+  next.boxes = labelsOf_(boxes_()).map(l => l.label).filter(l => want.indexOf(l.toLowerCase()) >= 0);
   const lock = LockService.getDocumentLock();
   lock.waitLock(20000);
   try {
-    const sh = SpreadsheetApp.getActive().getSheetByName(TAB.USERS);
+    const sh = usersSheet_(SpreadsheetApp.getActive());
     const row = userRow_(sh, email);
-    const values = [next.active, next.role, safe_(next.name), next.content, next.edit];
-    if (row) sh.getRange(row, 3, 1, 5).setValues([values]);
+    const values = [next.active, next.role, safe_(next.name), next.content, next.edit, safe_(next.boxes.join(', '))];
+    if (row) sh.getRange(row, 3, 1, values.length).setValues([values]);
     else sh.getRange(Math.max(2, sh.getLastRow() + 1), 1, 1, USER_HEAD.length).setValues([[email, ''].concat(values)]);
   } finally {
     lock.releaseLock();
   }
   usersChanged_();
-  adminLog_(me.email, email, old ? changes_(old, next) : 'thêm mới: ' + changes_({}, next));
+  const cmp = x => Object.assign({}, x, {boxes: (x.boxes || []).join(', ')});
+  adminLog_(me.email, email, old ? changes_(cmp(old), cmp(next)) : 'thêm mới: ' + changes_({}, cmp(next)));
   return usersView_(me);
 }
 
@@ -1322,7 +1430,8 @@ function userRow_(sh, email) {
 }
 
 function changes_(a, b) {
-  const label = {active: 'đang dùng', role: 'vai trò', name: 'tên', content: 'xem nội dung', edit: 'đổi trạng thái'};
+  const label = {active: 'đang dùng', role: 'vai trò', name: 'tên', content: 'xem nội dung', edit: 'đổi trạng thái',
+                 boxes: 'hộp thư được xem'};
   return Object.keys(label).filter(k => a[k] !== b[k]).map(k => label[k] + ': ' + (a[k] === undefined ? '' : a[k] + ' → ') + b[k]).join('; ') || 'không đổi';
 }
 
@@ -1374,6 +1483,13 @@ function apiSaveBox(b) {
     lock.releaseLock();
   }
   boxesChanged_();
+  if (before && before.label.toLowerCase() !== label.toLowerCase()) {
+    const now = boxes_();
+    const oldStays = now.some(x => x.label.toLowerCase() === before.label.toLowerCase());
+    const joinsOther = now.some(x => x.addr !== addr && x.label.toLowerCase() === label.toLowerCase());
+    // a pure rename keeps who sees it; moving into another label never gives anyone that label's other mail
+    if (!oldStays) moveGrant_(me.email, before.label, joinsOther ? '' : label);
+  }
   adminLog_(me.email, addr, before ? 'hộp thư: ' + before.label + ' <' + before.addr + '> → ' + label + ' <' + addr + '>'
                                    : 'thêm hộp thư: ' + label + ' <' + addr + '>');
   return boxesView_();
@@ -1401,8 +1517,37 @@ function apiRemoveBox(addr) {
     lock.releaseLock();
   }
   boxesChanged_();
+  if (label && !boxes_().some(x => x.label.toLowerCase() === label.toLowerCase())) moveGrant_(me.email, label, '');
   adminLog_(me.email, addr, 'xóa hộp thư: ' + label + ' <' + addr + '>');
   return boxesView_();
+}
+
+/** Users tab, last column: label `from` becomes `to` ('' = taken away) for everyone who had it. */
+function moveGrant_(admin, from, to) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(TAB.USERS);
+  if (!sh || sh.getLastRow() < 2 || sh.getMaxColumns() < USER_HEAD.length) return;
+  const f = from.toLowerCase();
+  let n = 0;
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(20000);
+  try {
+    const range = sh.getRange(2, USER_HEAD.length, sh.getLastRow() - 1, 1);
+    const vals = range.getValues();
+    vals.forEach(r => {
+      const list = grantList_(r[0]);
+      const i = list.findIndex(l => l.toLowerCase() === f);
+      if (i < 0) return;
+      if (to && !list.some(l => l.toLowerCase() === to.toLowerCase())) list[i] = to; else list.splice(i, 1);
+      r[0] = safe_(list.join(', '));
+      n++;
+    });
+    if (n) range.setValues(vals);
+  } finally {
+    lock.releaseLock();
+  }
+  if (!n) return;
+  usersChanged_();
+  adminLog_(admin, '', 'quyền hộp thư: ' + from + (to ? ' → ' + to : ' (bỏ)') + ' - ' + n + ' người');
 }
 
 

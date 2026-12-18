@@ -483,6 +483,7 @@ class DaiwaboTab(IdatenTab):
         1) 商品状況 = メーカー完売 / メーカー在庫限り / 当社在庫限り → 欠品
         2) 商品状況 = 通常, 受発注品 = 受発注品                     → 欠品
         3) 商品状況 = 通常, 受発注品 = 在庫品 → kiểm tra ダイワボウ様品番 trên IDATEN, kết quả 欠品 → 欠品
+        商品状況 (cột K) để trống = 通常.
       欠品 → 販売: 在庫数 > 0, xử lý như các NCC khác.
     """
     SUPPLIER = "662"
@@ -599,13 +600,16 @@ class DaiwaboTab(IdatenTab):
     def classify_jp(self, rows):
         """Chia các dòng 在庫数 = 0 theo 3 trường hợp. Trả về (JAN → 欠品 ngay, {mã cần kiểm tra IDATEN: JAN}, số dòng)."""
         direct, idaten = set(), {}
-        counts = {"1": 0, "2": 0, "3": 0, "other": 0}
+        counts = {"1": 0, "2": 0, "3": 0, "other": 0, "blank": 0}
         for row in rows:
             if parse_stock(row["在庫数"]) != 0:
                 continue
             jan = normalize_jan(row["JAN"])
             code = normalize_code(row["ダイワボウ様品番"])
             status, kind = normalize_code(row["商品状況"]), normalize_code(row["受発注品"])
+            if not status:                  # file JP có lúc để trống 商品状況 thay vì ghi 通常
+                status = "通常"
+                counts["blank"] += 1
             if jan and status in self.END_STATUSES:
                 counts["1"] += 1
                 direct.add(jan)
@@ -623,6 +627,8 @@ class DaiwaboTab(IdatenTab):
         direct, idaten, counts = self.classify_jp(jp["rows"])
         self.log(f"在庫数 = 0 · TH1 (完売 / 在庫限り): {counts['1']} dòng · TH2 (通常 + 受発注品): {counts['2']} dòng · "
                  f"TH3 (通常 + 在庫品, kiểm tra IDATEN): {counts['3']} dòng")
+        if counts["blank"]:
+            self.log(f"{counts['blank']} dòng 在庫数 = 0 để trống 商品状況 → coi là 通常.")
         if counts["other"]:
             self.log(f"⚠ {counts['other']} dòng 在庫数 = 0 không thuộc trường hợp nào (hoặc thiếu JAN / 品番), bỏ qua.")
 

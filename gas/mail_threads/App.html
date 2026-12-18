@@ -119,7 +119,7 @@
   // texts added in v3.1 (members, confirm, permissions)
   const MORE = {
     ja: {
-      members: 'メンバー', members_title: 'メンバー管理', members_hint: '管理者はメンバーの権限を変更できます。管理者の変更はメールアカウントのみ可能です。',
+      members: 'メンバー', members_title: 'メンバー管理', members_hint: '管理者はメンバーの権限を変更できます。管理者の変更はメールアカウントのみ可能です。メンバーにはチェックしたメールボックス（ラベル）のスレッドだけが表示されます。',
       add_member: '追加', email_ph: 'メール（@monotos.biz）', name_ph: '表示名（任意）', col_member: 'アカウント', col_name: '表示名', col_role: '役割',
       perm_active: '有効', perm_content: 'メール閲覧', perm_edit: 'ステータス変更', role_admin: '管理者', role_member: 'メンバー',
       you: 'あなた', owner_badge: 'メールアカウント', locked_owner: 'メールアカウントは常にすべての権限を持ちます',
@@ -136,7 +136,7 @@
       err_E_EMAIL: '会社のアカウント（@monotos.biz）を入力してください。',
     },
     en: {
-      members: 'Members', members_title: 'Manage members', members_hint: 'Admins manage members. Only the mail account can change admins.',
+      members: 'Members', members_title: 'Manage members', members_hint: 'Admins manage members. Only the mail account can change admins. Members only see the conversations of the mailboxes (labels) ticked for them.',
       add_member: 'Add', email_ph: 'Email (@monotos.biz)', name_ph: 'Display name (optional)', col_member: 'Account', col_name: 'Name', col_role: 'Role',
       perm_active: 'Active', perm_content: 'Read mail', perm_edit: 'Change status', role_admin: 'Admin', role_member: 'Member',
       you: 'you', owner_badge: 'mail account', locked_owner: 'The mail account always has every permission',
@@ -153,7 +153,7 @@
       err_E_EMAIL: 'Enter a company account (@monotos.biz).',
     },
     vi: {
-      members: 'Thành viên', members_title: 'Quản lý thành viên', members_hint: 'Quản trị viên quản lý thành viên. Chỉ tài khoản mail mới đổi được quản trị viên.',
+      members: 'Thành viên', members_title: 'Quản lý thành viên', members_hint: 'Quản trị viên quản lý thành viên. Chỉ tài khoản mail mới đổi được quản trị viên. Thành viên chỉ thấy hội thoại của các hộp thư (nhãn) được tích cho họ.',
       add_member: 'Thêm', email_ph: 'Email (@monotos.biz)', name_ph: 'Tên hiển thị (không bắt buộc)', col_member: 'Tài khoản', col_name: 'Tên', col_role: 'Vai trò',
       perm_active: 'Đang dùng', perm_content: 'Xem nội dung mail', perm_edit: 'Đổi trạng thái', role_admin: 'Quản trị', role_member: 'Thành viên',
       you: 'bạn', owner_badge: 'tài khoản mail', locked_owner: 'Tài khoản mail luôn có mọi quyền',
@@ -175,7 +175,7 @@
   const MORE33 = {
     ja: {
       settings: '設定', boxes_title: '監視するメールアドレス',
-      boxes_hint: 'ラベルごとに一覧を絞り込めます（例: SC = sc@daitotools.com）。追加したアドレスのメールは同期で取得されます。ラベルを削除してもステータスとメモは消えません。',
+      boxes_hint: 'ラベルごとに一覧を絞り込めます（例: SC = sc@daitotools.com）。追加したアドレスのメールは同期で取得されます。ラベルを削除してもステータスとメモは消えません。新しいラベルは、メンバー画面で許可するまで管理者だけに表示されます。',
       label_ph: 'ラベル（例: SC）', addr_ph: 'メール（例: sc@daitotools.com）', add_box: 'メールを追加', col_label: 'ラベル', col_addr: 'メールアドレス',
       box_all: 'すべて', no_boxes: 'まだ登録されていません。', box_other: 'ラベルなしで監視中（Settingsタブ）: {list}',
       c_box_add: '{label}（{addr}）を追加しますか？', c_box_add_body: '追加後に同期を開始し、このアドレスのメールを取得します。',
@@ -190,11 +190,12 @@
       search_mail: '件名・送受信者・メモ・本文（コードなど）を検索（/）',
       search_tip: 'Gmail と同じ検索: 本文に書かれたコードも見つかります。\n使える演算子: from: to: subject: has:attachment filename: "完全一致" -除外 OR before: after:\nEnter ですぐ検索',
       ms_loading: '⌕ 本文を検索中…', ms_found: '本文で {n} 件', ms_more: '本文で {n} 件以上（条件を絞ってください）', ms_fail: '本文の検索に失敗: {e}',
-      ms_wait: '本文を検索しています…', via_mail: '本文', via_tip: '本文に一致（Gmail 検索）', err_E_SEARCH: 'Gmail で検索できませんでした: {d}',
+      ms_wait: '本文を検索しています…', col_boxes: '閲覧できるメールボックス', boxes_all: 'すべて（管理者）', boxes_none: 'なし',
+      no_box_access: '閲覧できるメールボックスがまだ割り当てられていません。管理者に連絡してください。', boxes_pick: '閲覧できるメールボックス:', via_mail: '本文', via_tip: '本文に一致（Gmail 検索）', err_E_SEARCH: 'Gmail で検索できませんでした: {d}',
     },
     en: {
       settings: 'Settings', boxes_title: 'Watched mailboxes',
-      boxes_hint: 'Each label filters the list (e.g. SC = sc@daitotools.com). Mail of a new address is fetched by the sync. Removing a label never deletes statuses or notes.',
+      boxes_hint: 'Each label filters the list (e.g. SC = sc@daitotools.com). Mail of a new address is fetched by the sync. Removing a label never deletes statuses or notes. A new label is seen by admins only until it is ticked for members in Members.',
       label_ph: 'Label (e.g. SC)', addr_ph: 'Email (e.g. sc@daitotools.com)', add_box: 'Add mail', col_label: 'Label', col_addr: 'Email address',
       box_all: 'All', no_boxes: 'Nothing added yet.', box_other: 'Also watched without a label (Settings tab): {list}',
       c_box_add: 'Add {label} ({addr})?', c_box_add_body: 'A sync starts afterwards to fetch the mail of this address.',
@@ -209,11 +210,12 @@
       search_mail: 'Search subject, people, notes, mail content (codes…)  ( / )',
       search_tip: 'Works like the Gmail search box: a code written in a mail is found too.\nOperators: from: to: subject: has:attachment filename: "exact phrase" -exclude OR before: after:\nEnter searches at once',
       ms_loading: '⌕ searching mail content…', ms_found: '{n} found in mail content', ms_more: '{n}+ found in mail content (narrow the search)', ms_fail: 'mail content search failed: {e}',
-      ms_wait: 'Searching the mail content…', via_mail: 'in mail', via_tip: 'Found in the mail content (Gmail search)', err_E_SEARCH: 'Gmail could not search: {d}',
+      ms_wait: 'Searching the mail content…', col_boxes: 'Mailboxes', boxes_all: 'All (admin)', boxes_none: 'None',
+      no_box_access: "You haven't been given any mailbox yet. Ask an admin.", boxes_pick: 'Mailboxes:', via_mail: 'in mail', via_tip: 'Found in the mail content (Gmail search)', err_E_SEARCH: 'Gmail could not search: {d}',
     },
     vi: {
       settings: 'Cài đặt', boxes_title: 'Hộp thư theo dõi',
-      boxes_hint: 'Mỗi nhãn là một bộ lọc danh sách (vd: SC = sc@daitotools.com). Mail của địa chỉ mới được lấy khi đồng bộ. Xóa nhãn không làm mất trạng thái hay ghi chú.',
+      boxes_hint: 'Mỗi nhãn là một bộ lọc danh sách (vd: SC = sc@daitotools.com). Mail của địa chỉ mới được lấy khi đồng bộ. Xóa nhãn không làm mất trạng thái hay ghi chú. Nhãn mới chỉ quản trị viên thấy, cho tới khi được tích cho thành viên trong mục Thành viên.',
       label_ph: 'Nhãn (vd: SC)', addr_ph: 'Email (vd: sc@daitotools.com)', add_box: 'Thêm mail', col_label: 'Nhãn', col_addr: 'Địa chỉ email',
       box_all: 'Tất cả', no_boxes: 'Chưa có địa chỉ nào.', box_other: 'Vẫn theo dõi nhưng chưa có nhãn (tab Settings): {list}',
       c_box_add: 'Thêm {label} ({addr})?', c_box_add_body: 'Sau khi thêm sẽ tự đồng bộ để lấy mail của địa chỉ này.',
@@ -228,7 +230,8 @@
       search_mail: 'Tìm tiêu đề, người gửi / nhận, ghi chú, nội dung mail (mã…)  ( / )',
       search_tip: 'Tìm giống ô tìm kiếm của Gmail: mã ghi trong nội dung mail cũng tìm ra.\nCó thể dùng: from: to: subject: has:attachment filename: "cụm từ chính xác" -loại_trừ OR before: after:\nEnter để tìm ngay',
       ms_loading: '⌕ đang tìm trong nội dung mail…', ms_found: '{n} kết quả từ nội dung mail', ms_more: 'hơn {n} kết quả từ nội dung mail (hãy thu hẹp từ khóa)', ms_fail: 'tìm trong nội dung mail lỗi: {e}',
-      ms_wait: 'Đang tìm trong nội dung mail…', via_mail: 'trong mail', via_tip: 'Khớp trong nội dung mail (tìm bằng Gmail)', err_E_SEARCH: 'Gmail không tìm được: {d}',
+      ms_wait: 'Đang tìm trong nội dung mail…', col_boxes: 'Hộp thư được xem', boxes_all: 'Tất cả (quản trị)', boxes_none: 'Không có',
+      no_box_access: 'Bạn chưa được cấp quyền xem hộp thư nào. Hãy liên hệ quản trị viên.', boxes_pick: 'Hộp thư được xem:', via_mail: 'trong mail', via_tip: 'Khớp trong nội dung mail (tìm bằng Gmail)', err_E_SEARCH: 'Gmail không tìm được: {d}',
     },
   };
   Object.keys(MORE33).forEach(l => Object.assign(I18N[l], MORE33[l]));
@@ -660,6 +663,8 @@
     if (keep) wrap.scrollTop = top;
     watchMore();
     const waiting = mailWaiting();
+    $('listEmpty').dataset.i18n = state.data && state.data.noBoxes ? 'no_box_access' : 'empty_list';
+    $('listEmpty').textContent = t($('listEmpty').dataset.i18n);
     $('listEmpty').classList.toggle('hidden', state.view.length > 0 || waiting);   // "nothing found" only once Gmail answered
     $('listLoading').classList.toggle('hidden', state.view.length > 0 || !waiting);
     $('searchSpin').classList.toggle('hidden', !waiting);
@@ -1190,12 +1195,14 @@
   async function openMembers() {
     $('members').classList.remove('hidden');
     requestAnimationFrame(() => $('members').classList.add('show'));
-    $('membersBody').innerHTML = '<tr><td colspan="7"><span class="sk sk-line"></span></td></tr>';
+    $('membersBody').innerHTML = '<tr><td colspan="8"><span class="sk sk-line"></span></td></tr>';
+    $('addBoxes').innerHTML = '';
     try {
       state.members = await run('apiUsers');
       renderMembers();
+      renderAddBoxes();
     } catch (e) {
-      $('membersBody').innerHTML = '<tr><td colspan="7" class="muted">' + esc(errText(e)) + '</td></tr>';
+      $('membersBody').innerHTML = '<tr><td colspan="8" class="muted">' + esc(errText(e)) + '</td></tr>';
     }
   }
   function closeMembers() {
@@ -1207,6 +1214,23 @@
     return '<label class="switch' + (disabled ? ' off' : '') + '"><input type="checkbox" data-f="' + field + '"' + (on ? ' checked' : '') +
       (disabled ? ' disabled' : '') + '><span></span></label>';
   }
+
+  /** Mailbox (label) ticks of one member; admins see everything. */
+  function boxPicks(u, dis) {
+    const labels = state.members.labels || [];
+    if (u.owner || u.role === 'admin') return '<span class="muted">' + esc(t('boxes_all')) + '</span>';
+    if (!labels.length) return '<span class="muted">—</span>';
+    const has = (u.boxes || []).map(l => l.toLowerCase());
+    return labels.map(l => '<label class="bpick"><input type="checkbox" data-box="' + esc(l) + '"' +
+      (has.indexOf(l.toLowerCase()) >= 0 ? ' checked' : '') + (dis ? ' disabled' : '') + '><span>' + esc(l) + '</span></label>').join('');
+  }
+  function renderAddBoxes() {
+    const labels = (state.members && state.members.labels) || [];
+    $('addBoxes').innerHTML = labels.length ? '<span class="muted">' + esc(t('boxes_pick')) + '</span>' +
+      labels.map(l => '<label class="bpick"><input type="checkbox" data-box="' + esc(l) + '"><span>' + esc(l) + '</span></label>').join('') : '';
+  }
+  function checkedBoxes(el) { return Array.from(el.querySelectorAll('input[data-box]:checked')).map(b => b.dataset.box); }
+  function boxesText(v) { return v && v.length ? v.join(', ') : t('boxes_none'); }
 
   function renderMembers() {
     const v = state.members;
@@ -1222,6 +1246,7 @@
         '<td><select data-f="role"' + (dis || !v.canGrantAdmin ? ' disabled' : '') + '>' +
           '<option value="member"' + (u.role === 'member' ? ' selected' : '') + '>' + esc(t('role_member')) + '</option>' +
           '<option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>' + esc(t('role_admin')) + '</option></select></td>' +
+        '<td class="m-boxes">' + boxPicks(u, dis) + '</td>' +
         '<td class="c-sw">' + sw('active', u.active, dis) + '</td>' +
         '<td class="c-sw">' + sw('content', u.content, dis) + '</td>' +
         '<td class="c-sw">' + sw('edit', u.edit, dis) + '</td>' +
@@ -1236,12 +1261,15 @@
   function rowValues(tr) {
     const u = memberOf(tr), get = f => tr.querySelector('[data-f="' + f + '"]');
     return {email: u.email, name: get('name').value.trim(), role: get('role').value, active: get('active').checked,
-            content: get('content').checked, edit: get('edit').checked};
+            content: get('content').checked, edit: get('edit').checked,
+            boxes: tr.querySelector('input[data-box]') ? checkedBoxes(tr) : (u.boxes || []).slice()};
   }
   function memberChanges(u, n) {
-    const label = {name: t('col_name'), role: t('col_role'), active: t('perm_active'), content: t('perm_content'), edit: t('perm_edit')};
-    const show = (k, v) => k === 'role' ? t('role_' + v) : typeof v === 'boolean' ? (v ? '✔' : '✕') : (v || t('empty_note'));
-    return Object.keys(label).filter(k => u[k] !== n[k]).map(k =>
+    const label = {name: t('col_name'), role: t('col_role'), active: t('perm_active'), content: t('perm_content'), edit: t('perm_edit'),
+                   boxes: t('col_boxes')};
+    const show = (k, v) => k === 'boxes' ? boxesText(v) : k === 'role' ? t('role_' + v) : typeof v === 'boolean' ? (v ? '✔' : '✕') : (v || t('empty_note'));
+    const same = (k, a, b) => k === 'boxes' ? (a || []).map(l => l.toLowerCase()).sort().join(',') === (b || []).map(l => l.toLowerCase()).sort().join(',') : a === b;
+    return Object.keys(label).filter(k => !same(k, u[k], n[k])).map(k =>
       '<div class="cline"><b>' + esc(label[k]) + '</b>: ' + esc(show(k, u[k])) + ' <span class="arrow">→</span> ' + esc(show(k, n[k])) + '</div>').join('');
   }
 
@@ -1270,14 +1298,16 @@
     const email = $('addEmail').value.trim().toLowerCase();
     if (!/^[^@\s]+@monotos\.biz$/.test(email)) { toast(t('err_E_EMAIL'), true); $('addEmail').focus(); return; }
     const n = {email: email, name: $('addName').value.trim(), role: 'member', active: true,
-               content: $('addContent').checked, edit: $('addEdit').checked};
-    const body = '<div class="cline">' + esc(t('perm_content')) + ': ' + (n.content ? '✔' : '✕') + '  ·  ' + esc(t('perm_edit')) + ': ' + (n.edit ? '✔' : '✕') + '</div>';
+               content: $('addContent').checked, edit: $('addEdit').checked, boxes: checkedBoxes($('addBoxes'))};
+    const body = '<div class="cline">' + esc(t('perm_content')) + ': ' + (n.content ? '✔' : '✕') + '  ·  ' + esc(t('perm_edit')) + ': ' + (n.edit ? '✔' : '✕') + '</div>' +
+      '<div class="cline"><b>' + esc(t('col_boxes')) + '</b>: ' + esc(boxesText(n.boxes)) + '</div>';
     if (!(await ask(t('c_add_title', {email: email}), body))) return;
     try {
       state.members = await run('apiSaveUser', n);
       renderMembers();
       $('addEmail').value = '';
       $('addName').value = '';
+      renderAddBoxes();
       toast(t('added_user', {email: email}));
     } catch (e) { toast(errText(e), true); }
   }
